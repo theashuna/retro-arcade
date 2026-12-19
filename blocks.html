@@ -230,35 +230,42 @@
 
       .board {
         width: auto;
-        height: min(62dvh, calc(100dvh - 205px), calc((100vw - 125px) * 2));
-        max-width: 100%;
-        max-height: 100%;
+        height: auto;
+        max-width: calc(100% - min(28vw, 100px) - 8px);
+        max-height: min(82dvh, calc(100dvh - 130px), 100%);
         touch-action: none;
       }
 
       .side-panel {
-        width: min(30vw, 120px);
-        grid-template-columns: 1fr;
-        gap: 4px;
+        flex: none;
+        width: min(28vw, 100px);
+        grid-template-columns: 1fr 1fr;
+        gap: 3px;
+      }
+
+      .side-panel .stat:first-child,
+      .side-panel .stat:nth-child(4) {
+        grid-column: 1 / -1;
       }
 
       .stat {
         min-height: 0;
-        padding: 5px;
+        padding: 3px 4px;
       }
 
       .stat-label {
-        font-size: 10px;
+        font-size: 8px;
       }
 
       .stat-value {
-        margin-top: 2px;
-        font-size: 15px;
+        margin-top: 1px;
+        font-size: 12px;
       }
 
       #next-piece {
-        height: min(12dvh, 72px);
-        margin-top: 2px;
+        width: 52%;
+        height: 38px;
+        margin: 0 0 0 auto;
       }
 
       .keyboard-help {
@@ -268,16 +275,19 @@
       .touch-controls {
         flex: none;
         display: grid;
-        grid-template-columns: repeat(3, 58px);
-        grid-template-rows: repeat(3, clamp(34px, 6dvh, 46px));
-        gap: 4px;
-        margin: 4px auto;
+        grid-template-columns: repeat(3, 44px);
+        grid-template-rows: repeat(2, clamp(28px, 4.5dvh, 34px));
+        grid-template-areas:
+          "rotate down drop"
+          "left pause right";
+        gap: 3px;
+        margin: 3px auto;
       }
 
       .touch-controls button {
         min-height: 0;
         padding: 2px;
-        font-size: 12px;
+        font-size: 9px;
       }
 
       .controls {
@@ -319,7 +329,7 @@
       }
 
       .board {
-        height: min(78dvh, calc(100dvh - 70px), calc((100vw - 220px) * 2));
+        max-height: min(88dvh, calc(100dvh - 55px), 100%);
       }
 
       .touch-controls {
@@ -327,11 +337,11 @@
         grid-row: 2;
         align-self: center;
         justify-self: center;
-      }
-
-      .touch-controls {
-        grid-template-columns: repeat(3, 48px);
-        grid-template-rows: repeat(3, 30px);
+        grid-template-columns: repeat(3, 44px);
+        grid-template-rows: repeat(2, 30px);
+        grid-template-areas:
+          "rotate down drop"
+          "left pause right";
         margin: 0;
       }
 
