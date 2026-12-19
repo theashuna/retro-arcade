@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ボム迷路</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background: #101117;
+      color: #ff9a67;
+    }
+
+    .game-shell {
+      width: min(96vw, 720px);
+      margin: 0 auto;
+      padding: 8px 0 16px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 4px 0;
+      font-size: clamp(20px, 4vw, 30px);
+      letter-spacing: 0.14em;
+      text-shadow: 0 0 12px rgba(255, 154, 103, 0.4);
+    }
+
+    .hud {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0;
+    }
+
+    .stat {
+      min-width: 76px;
+      padding: 4px 8px;
+      border: 1px solid #594333;
+      background: #1a1b22;
+    }
+
+    .stat-label {
+      display: block;
+      color: #a7a9b0;
+      font-size: 9px;
+    }
+
+    .stat-value {
+      display: block;
+      color: #fff3e8;
+      font-size: 14px;
+    }
+
+    .stage {
+      display: flex;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    #game {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: min(94vw, 520px);
+      max-height: 62dvh;
+      border: 2px solid #ff9a67;
+      background: #17191f;
+      touch-action: none;
+      image-rendering: pixelated;
+    }
+
+    .help {
+      margin: 6px 0;
+      color: #c5c6cb;
+      font-size: 11px;
+    }
+
+    .touch-controls {
+      display: none;
+      width: max-content;
+      margin: 6px auto;
+      grid-template-columns: repeat(3, 46px);
+      grid-template-rows: repeat(2, 36px);
+      grid-template-areas:
+        ". up bomb"
+        "left down right";
+      gap: 4px;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .touch-controls [data-action="up"] { grid-area: up; }
+    .touch-controls [data-action="left"] { grid-area: left; }
+    .touch-controls [data-action="down"] { grid-area: down; }
+    .touch-controls [data-action="right"] { grid-area: right; }
+    .touch-controls [data-action="bomb"] { grid-area: bomb; }
+
+    button,
+    .menu-link {
+      display: inline-block;
+      border: 1px solid #ff9a67;
+      border-radius: 0;
+      padding: 7px 11px;
+      background: #1b2028;
+      color: #ffb387;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .touch-controls button {
+      min-width: 0;
+      min-height: 0;
+      padding: 2px;
+      font-size: 13px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:hover,
+    button:focus-visible,
+    .menu-link:hover,
+    .menu-link:focus-visible {
+      background: #ff9a67;
+      color: #17191f;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .preview-mode {
+      width: 100vw;
+      height: 100vh;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    body.preview-mode .game-shell {
+      width: 100vw;
+      height: 100vh;
+      padding: 0;
+    }
+
+    body.preview-mode h1,
+    body.preview-mode .hud,
+    body.preview-mode .help,
+    body.preview-mode .touch-controls,
+    body.preview-mode .controls {
+      display: none;
+    }
+
+    body.preview-mode .stage {
+      width: 100%;
+      height: 100%;
+    }
+
+    body.preview-mode #game {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      border: 0;
+    }
+
+    @media (max-width: 700px), (pointer: coarse) {
+      body {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .game-shell {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        padding: max(4px, env(safe-area-inset-top)) 4px max(4px, env(safe-area-inset-bottom));
+      }
+
+      h1 {
+        flex: none;
+        margin: 2px 0;
+        font-size: clamp(17px, 4vh, 24px);
+      }
+
+      .hud {
+        flex: none;
+        gap: 4px;
+        margin: 3px 0;
+      }
+
+      .stat {
+        min-width: 60px;
+        padding: 3px 6px;
+      }
+
+      .stat-label {
+        font-size: 8px;
+      }
+
+      .stat-value {
+        font-size: 12px;
+      }
+
+      .stage {
+        flex: 1;
+        align-items: center;
+      }
+
+      #game {
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 100%;
+      }
+
+      .help {
+        display: none;
+      }
+
+      .touch-controls {
+        flex: none;
+        display: grid;
+        grid-template-columns: repeat(3, 42px);
+        grid-template-rows: repeat(2, clamp(30px, 5dvh, 38px));
+        gap: 3px;
+        margin: 4px auto;
+      }
+
+      .touch-controls button {
+        font-size: 11px;
+      }
+
+      .controls {
+        flex: none;
+        gap: 6px;
+        margin-top: 2px;
+      }
+
+      .controls button,
+      .controls .menu-link {
+        padding: 6px 8px;
+        font-size: 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <h1>BOMB MAZE</h1>
+    <section class="hud" aria-live="polite">
+      <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="score">0</span></div>
+      <div class="stat"><span class="stat-label">LIVES</span><span class="stat-value" id="lives">3</span></div>
+      <div class="stat"><span class="stat-label">ENEMIES</span><span class="stat-value" id="enemy-count">4</span></div>
+    </section>
+    <div class="stage">
+      <canvas id="game" width="520" height="440" aria-label="ボム迷路ゲーム"></canvas>
+    </div>
+    <p class="help">矢印キー / WASD で移動　Space で爆弾　P で一時停止</p>
+    <div class="touch-controls" role="group" aria-label="タッチ操作">
+      <button type="button" data-action="up" aria-label="上へ">▲</button>
+      <button type="button" data-action="bomb" aria-label="爆弾">爆弾</button>
+      <button type="button" data-action="left" aria-label="左へ">◀</button>
+      <button type="button" data-action="down" aria-label="下へ">▼</button>
+      <button type="button" data-action="right" aria-label="右へ">▶</button>
+    </div>
+    <div class="controls">
+      <a class="menu-link" href="index.html">メニューに戻る</a>
+      <button id="start-button" type="button">スタート</button>
+      <button id="pause-button" type="button">一時停止</button>
+    </div>
+  </main>
+  <script>
+    const previewMode = new URLSearchParams(window.location.search).get("preview") === "1";
+    if (previewMode) document.body.classList.add("preview-mode");
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreDisplay = document.getElementById("score");
+    const livesDisplay = document.getElementById("lives");
+    const enemyDisplay = document.getElementById("enemy-count");
+    const startButton = document.getElementById("start-button");
+    const pauseButton = document.getElementById("pause-button");
+
+    const COLS = 13;
+    const ROWS = 11;
+    const CELL = 40;
+    const directions = [
+      { x: 1, y: 0 },
+      { x: -1, y: 0 },
+      { x: 0, y: 1 },
+      { x: 0, y: -1 }
+    ];
+    const reservedSpawns = [
+      ...Array.from({ length: COLS - 2 }, (_, index) => [index + 1, 1]),
+      [1, 2], [11, 2],
+      [1, 9], [2, 9], [1, 8],
+      [11, 9], [10, 9], [11, 8],
+      [7, 5], [6, 5], [8, 5], [7, 4], [7, 6]
+    ];
+
+    let grid;
+    let player;
+    let enemies;
+    let bombs;
+    let flames;
+    let score = 0;
+    let lives = 3;
+    let bombCapacity = 1;
+    let blastRange = 2;
+    let state = "ready";
+    let heldActions = new Set();
+    let moveTimer = 0;
+    let enemyTimer = 0;
+    let previousFrame = 0;
+    let pausedAt = 0;
+
+    function makeGrid() {
+      const map = Array.from({ length: ROWS }, (_, y) =>
+        Array.from({ length: COLS }, (_, x) => {
+          if (x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1 ||
+              (x % 2 === 0 && y % 2 === 0)) return 1;
+          return Math.random() < 0.4 ? 2 : 0;
+        })
+      );
+      reservedSpawns.forEach(([x, y]) => { map[y][x] = 0; });
+      return map;
+    }
+
+    function resetGame() {
+      grid = makeGrid();
+      player = { x: 1, y: 1, invulnerableUntil: 0 };
+      enemies = [
+        { x: 11, y: 1 },
+        { x: 11, y: 9 },
+        { x: 1, y: 9 },
+        { x: 7, y: 5 }
+      ];
+      bombs = [];
+      flames = [];
+      score = 0;
+      lives = 3;
+      bombCapacity = 1;
+      blastRange = 2;
+      moveTimer = 0;
+      enemyTimer = 0;
+      pausedAt = 0;
+      heldActions.clear();
+      state = "playing";
+      updateHud();
+    }
+
+    function updateHud() {
+      scoreDisplay.textContent = score.toString();
+      livesDisplay.textContent = lives.toString();
+      enemyDisplay.textContent = enemies.length.toString();
+      startButton.textContent = state === "playing" ? "リスタート"
+        : state === "paused" ? "再開"
+          : state === "won" ? "もう一度" : state === "over" ? "もう一度" : "スタート";
+      pauseButton.textContent = state === "paused" ? "再開" : "一時停止";
+    }
+
+    function startGame() {
+      if (state === "paused") {
+        state = "playing";
+        updateHud();
+        return;
+      }
+      if (state !== "playing") resetGame();
+    }
+
+    function togglePause() {
+      if (state === "playing") {
+        state = "paused";
+        pausedAt = performance.now();
+      } else if (state === "paused") {
+        const resumedAt = performance.now();
+        const pauseDuration = resumedAt - pausedAt;
+        [player, ...enemies].forEach((actor) => {
+          if (actor.moveDuration) actor.moveStartedAt += pauseDuration;
+        });
+        pausedAt = 0;
+        state = "playing";
+      }
+      updateHud();
+    }
+
+    function isBombAt(x, y) {
+      return bombs.some((bomb) => bomb.x === x && bomb.y === y);
+    }
+
+    function visualPosition(actor, now) {
+      if (!actor.moveDuration) return { x: actor.x, y: actor.y };
+      const progress = Math.max(0, Math.min(1, (now - actor.moveStartedAt) / actor.moveDuration));
+      const eased = progress * progress * (3 - 2 * progress);
+      return {
+        x: actor.moveFromX + (actor.x - actor.moveFromX) * eased,
+        y: actor.moveFromY + (actor.y - actor.moveFromY) * eased
+      };
+    }
+
+    function moveActor(actor, x, y, now, duration) {
+      const current = visualPosition(actor, now);
+      actor.moveFromX = current.x;
+      actor.moveFromY = current.y;
+      actor.x = x;
+      actor.y = y;
+      actor.moveStartedAt = now;
+      actor.moveDuration = duration;
+    }
+
+    function movePlayer(dx, dy, now = performance.now()) {
+      const x = player.x + dx;
+      const y = player.y + dy;
+      if (x < 0 || x >= COLS || y < 0 || y >= ROWS || grid[y][x] === 1 || grid[y][x] === 2 || isBombAt(x, y)) return;
+      moveActor(player, x, y, now, 120);
+      if (grid[y][x] === 3) {
+        bombCapacity += 1;
+        grid[y][x] = 0;
+      } else if (grid[y][x] === 4) {
+        blastRange += 1;
+        grid[y][x] = 0;
+      }
+    }
+
+    function placeBomb(now) {
+      if (bombs.length >= bombCapacity || isBombAt(player.x, player.y)) return;
+      bombs.push({ x: player.x, y: player.y, range: blastRange, explodesAt: now + 1900 });
+    }
+
+    function addExplosion(bomb, now, queue) {
+      const cells = [{ x: bomb.x, y: bomb.y }];
+      const rayLengths = [];
+      directions.forEach((direction) => {
+        let rayLength = 0;
+        for (let distance = 1; distance <= bomb.range; distance += 1) {
+          const x = bomb.x + direction.x * distance;
+          const y = bomb.y + direction.y * distance;
+          if (grid[y][x] === 1) break;
+          cells.push({ x, y });
+          rayLength = distance;
+          const chainedBomb = bombs.find((other) => other.x === x && other.y === y);
+          if (chainedBomb && !queue.includes(chainedBomb)) {
+            chainedBomb.explodesAt = now;
+            queue.push(chainedBomb);
+          }
+          if (grid[y][x] === 2) {
+            if (Math.random() < 0.18) grid[y][x] = Math.random() < 0.5 ? 3 : 4;
+            else grid[y][x] = 0;
+            break;
+          }
+        }
+        rayLengths.push(rayLength);
+      });
+      flames.push({ cells, rayLengths, startedAt: now, endsAt: now + 520 });
+    }
+
+    function detonateDueBombs(now) {
+      const queue = bombs.filter((bomb) => bomb.explodesAt <= now);
+      while (queue.length) {
+        const bomb = queue.shift();
+        const index = bombs.indexOf(bomb);
+        if (index < 0) continue;
+        bombs.splice(index, 1);
+        addExplosion(bomb, now, queue);
+      }
+    }
+
+    function isFlaming(x, y) {
+      return flames.some((flame) => flame.cells.some((cell) => cell.x === x && cell.y === y));
+    }
+
+    function hurtPlayer(now) {
+      if (player.invulnerableUntil > now || state !== "playing") return;
+      lives -= 1;
+      player.invulnerableUntil = now + 1200;
+      player.x = 1;
+      player.y = 1;
+      player.moveDuration = 0;
+      player.moveFromX = 1;
+      player.moveFromY = 1;
+      if (lives <= 0) state = "over";
+      updateHud();
+    }
+
+    function moveEnemies(now) {
+      enemies.forEach((enemy) => {
+        const options = directions.filter((direction) => {
+          const x = enemy.x + direction.x;
+          const y = enemy.y + direction.y;
+          return grid[y][x] !== 1 && grid[y][x] !== 2 && !isBombAt(x, y);
+        });
+        if (!options.length) return;
+        options.sort((a, b) => {
+          const distanceA = Math.abs(enemy.x + a.x - player.x) + Math.abs(enemy.y + a.y - player.y) + Math.random() * 2.5;
+          const distanceB = Math.abs(enemy.x + b.x - player.x) + Math.abs(enemy.y + b.y - player.y) + Math.random() * 2.5;
+          return distanceA - distanceB;
+        });
+        if (Math.random() < 0.72) {
+          moveActor(enemy, enemy.x + options[0].x, enemy.y + options[0].y, now, 220);
+        }
+      });
+    }
+
+    function update(dt, now) {
+      if (state !== "playing") return;
+      moveTimer -= dt;
+      const dx = heldActions.has("left") ? -1 : heldActions.has("right") ? 1 : 0;
+      const dy = heldActions.has("up") ? -1 : heldActions.has("down") ? 1 : 0;
+      if (moveTimer <= 0 && (dx || dy)) {
+        if (dx) movePlayer(dx, 0, now);
+        else movePlayer(0, dy, now);
+        moveTimer = 0.13;
+      }
+
+      enemyTimer += dt;
+      if (enemyTimer >= 0.52) {
+        enemyTimer = 0;
+        moveEnemies(now);
+      }
+
+      detonateDueBombs(now);
+      flames = flames.filter((flame) => flame.endsAt > now);
+      if (isFlaming(player.x, player.y)) hurtPlayer(now);
+      const enemyCountBeforeDamage = enemies.length;
+      enemies = enemies.filter((enemy) => !isFlaming(enemy.x, enemy.y));
+      score += (enemyCountBeforeDamage - enemies.length) * 100;
+      enemies.forEach((enemy) => {
+        if (enemy.x === player.x && enemy.y === player.y) hurtPlayer(now);
+      });
+      if (enemies.length !== enemyCountBeforeDamage) {
+        if (enemies.length === 0 && state === "playing") state = "won";
+        updateHud();
+      }
+    }
+
+    function drawTile(x, y, tile) {
+      const left = x * CELL;
+      const top = y * CELL;
+      ctx.fillStyle = (x + y) % 2 === 0 ? "#272a31" : "#22252c";
+      ctx.fillRect(left, top, CELL, CELL);
+      if (tile === 1) {
+        ctx.fillStyle = "#555c66";
+        ctx.fillRect(left + 2, top + 2, CELL - 4, CELL - 4);
+        ctx.fillStyle = "#737b85";
+        ctx.fillRect(left + 4, top + 4, CELL - 8, 4);
+        ctx.strokeStyle = "#30343c";
+        ctx.strokeRect(left + 3, top + 3, CELL - 6, CELL - 6);
+      } else if (tile === 2) {
+        ctx.fillStyle = "#995c37";
+        ctx.fillRect(left + 3, top + 3, CELL - 6, CELL - 6);
+        ctx.strokeStyle = "#d28a54";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(left + 7, top + 7, CELL - 14, CELL - 14);
+        ctx.beginPath();
+        ctx.moveTo(left + 8, top + 8);
+        ctx.lineTo(left + CELL - 8, top + CELL - 8);
+        ctx.moveTo(left + CELL - 8, top + 8);
+        ctx.lineTo(left + 8, top + CELL - 8);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else if (tile === 3 || tile === 4) {
+        ctx.fillStyle = tile === 3 ? "#78edbd" : "#72b7ff";
+        ctx.beginPath();
+        ctx.arc(left + CELL / 2, top + CELL / 2, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#17202a";
+        ctx.font = "bold 13px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tile === 3 ? "+" : "F", left + CELL / 2, top + CELL / 2);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+      }
+    }
+
+    function drawActor(actor, color, isPlayer = false, now = 0) {
+      if (isPlayer && player.invulnerableUntil > now && Math.floor(now / 100) % 2) return;
+      const position = visualPosition(actor, now);
+      const centerX = position.x * CELL + CELL / 2;
+      const centerY = position.y * CELL + CELL / 2;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY + 2, CELL * 0.31, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f4eadf";
+      ctx.fillRect(centerX - 8, centerY - 5, 5, 6);
+      ctx.fillRect(centerX + 3, centerY - 5, 5, 6);
+      ctx.fillStyle = "#24232a";
+      ctx.fillRect(centerX - 6, centerY - 3, 2, 3);
+      ctx.fillRect(centerX + 5, centerY - 3, 2, 3);
+      if (isPlayer) {
+        ctx.fillStyle = "#f4eadf";
+        ctx.fillRect(centerX - 8, centerY - 14, 16, 5);
+      }
+    }
+
+    function draw(now = performance.now()) {
+      const motionTime = state === "paused" ? pausedAt : now;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      grid.forEach((row, y) => row.forEach((tile, x) => drawTile(x, y, tile)));
+
+      flames.forEach((flame) => {
+        const elapsed = Math.max(0, motionTime - flame.startedAt);
+        const spread = Math.min(1, elapsed / 160);
+        const easedSpread = 1 - (1 - spread) ** 3;
+        const opacity = elapsed < 300 ? 1 : Math.max(0, (520 - elapsed) / 220);
+        const centerX = flame.cells[0].x * CELL + CELL / 2;
+        const centerY = flame.cells[0].y * CELL + CELL / 2;
+        const halfWidth = CELL * 0.36;
+
+        ctx.save();
+        ctx.globalAlpha = opacity;
+        ctx.shadowColor = "#ff6b22";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#ffb52e";
+        ctx.fillRect(centerX - halfWidth, centerY - halfWidth, halfWidth * 2, halfWidth * 2);
+        const drawRays = (thickness) => {
+          flame.rayLengths.forEach((rayLength, index) => {
+            const reach = rayLength * easedSpread * CELL;
+            if (reach <= 0) return;
+            const direction = directions[index];
+            const horizontal = direction.y === 0;
+            const x = horizontal
+              ? direction.x < 0 ? centerX - reach : centerX
+              : centerX - thickness / 2;
+            const y = horizontal
+              ? centerY - thickness / 2
+              : direction.y < 0 ? centerY - reach : centerY;
+            ctx.fillRect(x, y, horizontal ? reach : thickness, horizontal ? thickness : reach);
+          });
+        };
+        drawRays(halfWidth * 2);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#fff2a1";
+        ctx.fillRect(centerX - 6, centerY - 6, 12, 12);
+        drawRays(8);
+        ctx.restore();
+      });
+
+      bombs.forEach((bomb) => {
+        ctx.fillStyle = Math.floor(now / 140) % 2 ? "#111319" : "#343944";
+        ctx.beginPath();
+        ctx.arc(bomb.x * CELL + CELL / 2, bomb.y * CELL + CELL / 2 + 2, CELL * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffdd71";
+        ctx.fillRect(bomb.x * CELL + CELL / 2 - 2, bomb.y * CELL + 5, 4, 8);
+      });
+
+      enemies.forEach((enemy) => drawActor(enemy, "#ee6674", false, motionTime));
+      if (player) drawActor(player, "#54d9ad", true, motionTime);
+
+      if (state === "ready") drawOverlay("BOMB MAZE", "スタートして迷路へ");
+      else if (state === "paused") drawOverlay("PAUSE", "一時停止を押して再開");
+      else if (state === "won") drawOverlay("AREA CLEAR!", "敵をすべて倒した！");
+      else if (state === "over") drawOverlay("GAME OVER", "もう一度挑戦しよう");
+    }
+
+    function drawOverlay(title, detail) {
+      ctx.fillStyle = "rgba(10, 11, 16, 0.74)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff3e8";
+      ctx.font = "bold 30px 'Courier New', monospace";
+      ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 8);
+      ctx.fillStyle = "#ffb387";
+      ctx.font = "14px 'Courier New', monospace";
+      ctx.fillText(detail, canvas.width / 2, canvas.height / 2 + 22);
+      ctx.textAlign = "left";
+    }
+
+    function frame(time) {
+      const dt = Math.min((time - previousFrame) / 1000, 0.05);
+      previousFrame = time;
+      update(dt, time);
+      draw(time);
+      requestAnimationFrame(frame);
+    }
+
+    function beginAction(action, repeated = false) {
+      if (action === "pause") {
+        if (!repeated) togglePause();
+        return;
+      }
+      if (state === "ready") startGame();
+      if (state !== "playing") return;
+      if (action === "bomb") {
+        if (!repeated) placeBomb(performance.now());
+        return;
+      }
+      heldActions.add(action);
+      if (!repeated && moveTimer <= 0) {
+        if (action === "left") movePlayer(-1, 0);
+        else if (action === "right") movePlayer(1, 0);
+        else if (action === "up") movePlayer(0, -1);
+        else if (action === "down") movePlayer(0, 1);
+        moveTimer = 0.13;
+      }
+    }
+
+    function endAction(action) {
+      heldActions.delete(action);
+    }
+
+    const keyActions = {
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      ArrowUp: "up",
+      ArrowDown: "down",
+      a: "left",
+      A: "left",
+      d: "right",
+      D: "right",
+      w: "up",
+      W: "up",
+      s: "down",
+      S: "down",
+      " ": "bomb",
+      p: "pause",
+      P: "pause"
+    };
+
+    window.addEventListener("keydown", (event) => {
+      const action = keyActions[event.key];
+      if (!action) return;
+      event.preventDefault();
+      beginAction(action, event.repeat);
+    });
+
+    window.addEventListener("keyup", (event) => {
+      const action = keyActions[event.key];
+      if (action) endAction(action);
+    });
+
+    document.querySelectorAll(".touch-controls button").forEach((button) => {
+      const action = button.dataset.action;
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        beginAction(action);
+      });
+      const release = () => endAction(action);
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    });
+
+    startButton.addEventListener("click", startGame);
+    pauseButton.addEventListener("click", togglePause);
+    window.addEventListener("blur", () => heldActions.clear());
+
+    grid = makeGrid();
+    player = { x: 1, y: 1, invulnerableUntil: 0 };
+    enemies = [
+      { x: 11, y: 1 },
+      { x: 11, y: 9 },
+      { x: 1, y: 9 },
+      { x: 7, y: 5 }
+    ];
+    bombs = [];
+    flames = [];
+    updateHud();
+    if (previewMode) {
+      draw();
+    } else {
+      previousFrame = performance.now();
+      requestAnimationFrame(frame);
+    }
+  </script>
+</body>
+</html>
