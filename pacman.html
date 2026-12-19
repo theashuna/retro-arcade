@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>パックマン風ゲーム</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background: #090b12;
+      color: #ffe600;
+    }
+
+    body.preview-mode {
+      width: 100vw;
+      height: 100vh;
+      min-height: 0;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .game-shell {
+      width: min(92vw, 560px);
+      text-align: center;
+    }
+
+    body.preview-mode .game-shell {
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+    }
+
+    h1 {
+      margin: 12px 0;
+      letter-spacing: 0.12em;
+    }
+
+    canvas {
+      width: 100%;
+      aspect-ratio: 19 / 21;
+      display: block;
+      border: 2px solid #ffd800;
+      border-top: 0;
+      background: #050505;
+      image-rendering: pixelated;
+    }
+
+    body.preview-mode h1,
+    body.preview-mode .scoreboard,
+    body.preview-mode .ghost-legend,
+    body.preview-mode .controls {
+      display: none;
+    }
+
+    body.preview-mode canvas {
+      width: auto;
+      height: 100%;
+      max-width: 100%;
+      border: 2px solid #ffd800;
+    }
+
+    .scoreboard {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 2px solid #ffd800;
+      background: #050505;
+      color: #ffe600;
+      font-size: clamp(12px, 3vw, 16px);
+    }
+
+    .ghost-legend {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      margin: 8px 0 0;
+      color: #ddd;
+      font-size: 13px;
+    }
+
+    .legend-chase {
+      color: #ff6666;
+    }
+
+    .legend-ambush {
+      color: #ff82d9;
+    }
+
+    .legend-random {
+      color: #55d7ff;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      color: #ddd;
+      font-size: 14px;
+    }
+
+    button,
+    .menu-link {
+      display: inline-block;
+      border: 1px solid #ffe600;
+      padding: 8px 14px;
+      background: #181818;
+      color: #ffe600;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    button:hover,
+    button:focus-visible,
+    .menu-link:hover,
+    .menu-link:focus-visible {
+      background: #ffe600;
+      color: #050505;
+    }
+
+    @media (max-width: 520px) {
+      .controls {
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <h1>PAC-MAN</h1>
+    <div class="scoreboard" aria-live="polite">
+      <span id="score">SCORE 00000</span>
+      <span id="level">LEVEL 1</span>
+      <span id="lives">LIVES 3</span>
+    </div>
+    <canvas id="game" width="570" height="630" aria-label="パックマン風ゲーム"></canvas>
+    <div class="ghost-legend" aria-label="モンスターの性格">
+      <span class="legend-chase">● 追いかけ</span>
+      <span class="legend-ambush">● 待ち伏せ</span>
+      <span class="legend-random">● 気まぐれ</span>
+    </div>
+    <div class="controls">
+      <span>矢印キー: 移動（押してスタート）</span>
+      <button id="music-toggle" type="button" aria-pressed="true">♪ 音楽 ON</button>
+      <a class="menu-link" href="index.html">メニューに戻る</a>
+      <button id="restart" type="button">スタート</button>
+    </div>
+  </main>
+
+  <script>
+    const previewMode = new URLSearchParams(window.location.search).get("preview") === "1";
+    if (previewMode) document.body.classList.add("preview-mode");
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const restartButton = document.getElementById("restart");
+    const musicButton = document.getElementById("music-toggle");
+    const scoreDisplay = document.getElementById("score");
+    const levelDisplay = document.getElementById("level");
+    const livesDisplay = document.getElementById("lives");
+
+    const TILE = 30;
+    const COLS = 19;
+    const ROWS = 21;
+    const WIDTH = COLS * TILE;
+    const HEIGHT = ROWS * TILE;
+
+    let mazeSeed = 0xc0ffee;
+    const mazeDirections = [
+      { x: 2, y: 0 },
+      { x: -2, y: 0 },
+      { x: 0, y: 2 },
+      { x: 0, y: -2 }
+    ];
+    const maxStraightLength = 9;
+    const maxMazeAttempts = 200;
+
+    function createMaze(attempt = 0) {
+      if (attempt >= maxMazeAttempts) {
+        throw new Error("Maze generation could not meet the corridor length limit.");
+      }
+
+      let seed = mazeSeed;
+      const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 0x100000000;
+      };
+      const tiles = Array.from({ length: ROWS }, () => Array(COLS).fill("#"));
+      const reservedHomeNodes = new Set(["9,11", "9,13"]);
+      const nodes = [];
+
+      for (let row = 1; row < ROWS - 1; row += 2) {
+        for (let col = 1; col < COLS - 1; col += 2) {
+          if (reservedHomeNodes.has(`${col},${row}`)) continue;
+          tiles[row][col] = ".";
+          nodes.push({ col, row });
+        }
+      }
+
+      const getNeighbors = (node) => mazeDirections
+        .map((direction) => ({
+          col: node.col + direction.x,
+          row: node.row + direction.y,
+          direction
+        }))
+        .filter((neighbor) => (
+          neighbor.col > 0 &&
+          neighbor.col < COLS - 1 &&
+          neighbor.row > 0 &&
+          neighbor.row < ROWS - 1 &&
+          !reservedHomeNodes.has(`${neighbor.col},${neighbor.row}`)
+        ));
+
+      const visited = new Set(["1,1"]);
+      const stack = [{ col: 1, row: 1, fromDirection: null }];
+
+      while (stack.length) {
+        const current = stack[stack.length - 1];
+        let choices = getNeighbors(current).filter((neighbor) => (
+          !visited.has(`${neighbor.col},${neighbor.row}`)
+        ));
+
+        if (!choices.length) {
+          stack.pop();
+          continue;
+        }
+
+        if (current.fromDirection) {
+          const turns = choices.filter((neighbor) => (
+            neighbor.direction.x * current.fromDirection.x +
+            neighbor.direction.y * current.fromDirection.y === 0
+          ));
+          if (turns.length && random() < 0.8) choices = turns;
+        }
+
+        const next = choices[Math.floor(random() * choices.length)];
+        tiles[current.row + next.direction.y / 2][current.col + next.direction.x / 2] = ".";
+        visited.add(`${next.col},${next.row}`);
+        stack.push({ col: next.col, row: next.row, fromDirection: next.direction });
+      }
+
+      if (visited.size !== nodes.length) {
+        throw new Error("Maze generation created disconnected corridors.");
+      }
+
+      const shuffledNodes = nodes.slice();
+      for (let i = shuffledNodes.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(random() * (i + 1));
+        [shuffledNodes[i], shuffledNodes[j]] = [shuffledNodes[j], shuffledNodes[i]];
+      }
+
+      const degree = (node) => getNeighbors(node).filter((neighbor) => (
+        tiles[node.row + neighbor.direction.y / 2][node.col + neighbor.direction.x / 2] !== "#" &&
+        tiles[neighbor.row][neighbor.col] !== "#"
+      )).length;
+      const targetDegree = (node) => Math.min(2, getNeighbors(node).length);
+
+      for (let pass = 0; pass < nodes.length; pass += 1) {
+        let changed = false;
+        for (const node of shuffledNodes) {
+          if (degree(node) >= targetDegree(node)) continue;
+
+          const closed = getNeighbors(node).filter((neighbor) => (
+            tiles[node.row + neighbor.direction.y / 2][node.col + neighbor.direction.x / 2] === "#"
+          ));
+          if (!closed.length) continue;
+
+          const next = closed[Math.floor(random() * closed.length)];
+          tiles[node.row + next.direction.y / 2][node.col + next.direction.x / 2] = ".";
+          changed = true;
+        }
+        if (!changed) break;
+      }
+
+      if (nodes.some((node) => degree(node) < targetDegree(node))) {
+        throw new Error("Maze generation failed to remove a dead end.");
+      }
+
+      for (const node of shuffledNodes) {
+        if (degree(node) >= 3 || random() >= 0.18) continue;
+
+        const closed = getNeighbors(node).filter((neighbor) => (
+          tiles[node.row + neighbor.direction.y / 2][node.col + neighbor.direction.x / 2] === "#"
+        ));
+        if (!closed.length) continue;
+
+        const next = closed[Math.floor(random() * closed.length)];
+        tiles[node.row + next.direction.y / 2][node.col + next.direction.x / 2] = ".";
+      }
+
+      tiles[10][9] = "=";
+      tiles[11][9] = "h";
+      tiles[12][9] = "h";
+      tiles[13][9] = "h";
+      tiles[14][9] = "=";
+      tiles[1][17] = "o";
+      tiles[9][1] = "o";
+      tiles[19][1] = "o";
+      tiles[19][17] = "o";
+
+      const isOpen = (col, row) => (
+        row >= 0 &&
+        row < ROWS &&
+        col >= 0 &&
+        col < COLS &&
+        tiles[row][col] !== "#"
+      );
+      const nodeKeys = new Set(nodes.map((node) => `${node.col},${node.row}`));
+      const longestRun = () => {
+        let longest = { length: 0, axis: "horizontal", fixed: 0, start: 0, end: 0 };
+        const scan = (axis, fixed, limit) => {
+          let start = -1;
+          for (let position = 0; position <= limit; position += 1) {
+            const col = axis === "horizontal" ? position : fixed;
+            const row = axis === "horizontal" ? fixed : position;
+            if (isOpen(col, row)) {
+              if (start < 0) start = position;
+            } else if (start >= 0) {
+              if (position - start > longest.length) {
+                longest = { length: position - start, axis, fixed, start, end: position };
+              }
+              start = -1;
+            }
+          }
+        };
+        for (let row = 0; row < ROWS; row += 1) scan("horizontal", row, COLS);
+        for (let col = 0; col < COLS; col += 1) scan("vertical", col, ROWS);
+        return longest;
+      };
+
+      for (let pass = 0; pass < nodes.length * 2; pass += 1) {
+        const run = longestRun();
+        if (run.length <= maxStraightLength) break;
+
+        const edgeCells = [];
+        for (let position = run.start + 1; position < run.end; position += 1) {
+          const col = run.axis === "horizontal" ? position : run.fixed;
+          const row = run.axis === "horizontal" ? run.fixed : position;
+          const isEdge = run.axis === "horizontal"
+            ? row % 2 === 1 && col % 2 === 0
+            : col % 2 === 1 && row % 2 === 0;
+          if (isEdge && tiles[row][col] === ".") {
+            edgeCells.push({ col, row, distance: Math.abs(position - (run.start + run.end) / 2) });
+          }
+        }
+        edgeCells.sort((a, b) => a.distance - b.distance);
+
+        let shortened = false;
+        for (const edge of edgeCells) {
+          const isHorizontal = run.axis === "horizontal";
+          const first = isHorizontal
+            ? { col: edge.col - 1, row: edge.row }
+            : { col: edge.col, row: edge.row - 1 };
+          const second = isHorizontal
+            ? { col: edge.col + 1, row: edge.row }
+            : { col: edge.col, row: edge.row + 1 };
+          const sideOffsets = isHorizontal ? [-2, 2] : [-2, 2];
+
+          for (const offset of sideOffsets) {
+            const sideFirst = isHorizontal
+              ? { col: first.col, row: first.row + offset }
+              : { col: first.col + offset, row: first.row };
+            const sideSecond = isHorizontal
+              ? { col: second.col, row: second.row + offset }
+              : { col: second.col + offset, row: second.row };
+            if (
+              !nodeKeys.has(`${sideFirst.col},${sideFirst.row}`) ||
+              !nodeKeys.has(`${sideSecond.col},${sideSecond.row}`)
+            ) {
+              continue;
+            }
+
+            const carveEdge = (from, to) => {
+              tiles[(from.row + to.row) / 2][(from.col + to.col) / 2] = ".";
+            };
+            carveEdge(first, sideFirst);
+            carveEdge(sideFirst, sideSecond);
+            carveEdge(sideSecond, second);
+            tiles[edge.row][edge.col] = "#";
+            shortened = true;
+            break;
+          }
+          if (shortened) break;
+        }
+
+        if (!shortened) break;
+      }
+
+      for (let row = 0; row < ROWS; row += 1) {
+        for (let col = 0; col < COLS; col += 1) {
+          if (!isOpen(col, row)) continue;
+
+          const degree = mazeDirections.filter((direction) => (
+            isOpen(col + direction.x / 2, row + direction.y / 2)
+          )).length;
+          if (degree < 2) {
+            throw new Error(`Maze generation created a dead end at ${col},${row}.`);
+          }
+          if (
+            col < COLS - 1 &&
+            row < ROWS - 1 &&
+            isOpen(col + 1, row) &&
+            isOpen(col, row + 1) &&
+            isOpen(col + 1, row + 1)
+          ) {
+            throw new Error(`Maze generation created a plaza at ${col},${row}.`);
+          }
+        }
+      }
+
+      let longestStraight = 0;
+      for (let row = 0; row < ROWS; row += 1) {
+        let run = 0;
+        for (let col = 0; col < COLS; col += 1) {
+          run = isOpen(col, row) ? run + 1 : 0;
+          longestStraight = Math.max(longestStraight, run);
+        }
+      }
+      for (let col = 0; col < COLS; col += 1) {
+        let run = 0;
+        for (let row = 0; row < ROWS; row += 1) {
+          run = isOpen(col, row) ? run + 1 : 0;
+          longestStraight = Math.max(longestStraight, run);
+        }
+      }
+
+      mazeSeed = (mazeSeed + 0x9e3779b9) >>> 0;
+      if (longestStraight > maxStraightLength) return createMaze(attempt + 1);
+
+      return tiles;
+    }
+
+    let tiles;
+    let player;
+    let ghosts;
+    let score;
+    let lives;
+    let level;
+    let frightenedUntil;
+    let running;
+    let started;
+    let won;
+    let lastTime;
+    let mouthPhase;
+    let animationId;
+    let pendingDirection;
+    let audioContext;
+    let musicMaster;
+    let musicTimer = null;
+    let musicStep = 0;
+    let musicEnabled = true;
+
+    const keys = new Set();
+    const melody = [659, 0, 784, 880, 0, 784, 659, 523, 587, 0, 659, 784, 0, 587, 523, 0];
+    const bassline = [110, 0, 0, 0, 131, 0, 0, 0, 98, 0, 0, 0, 82, 0, 0, 0];
+
+    function updateMusicButton() {
+      musicButton.textContent = musicEnabled ? "♪ 音楽 ON" : "♪ 音楽 OFF";
+      musicButton.setAttribute("aria-pressed", String(musicEnabled));
+      musicButton.setAttribute("aria-label", musicEnabled ? "BGMをオフにする" : "BGMをオンにする");
+    }
+
+    function ensureAudioContext() {
+      if (audioContext) return true;
+
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) {
+        musicEnabled = false;
+        musicButton.disabled = true;
+        musicButton.textContent = "音楽非対応";
+        musicButton.title = "このブラウザーは音声再生に対応していません";
+        return false;
+      }
+
+      audioContext = new AudioContextConstructor();
+      musicMaster = audioContext.createGain();
+      musicMaster.gain.value = 0;
+      musicMaster.connect(audioContext.destination);
+      return true;
+    }
+
+    function playMusicTone(frequency, startAt, duration, type, volume) {
+      const oscillator = audioContext.createOscillator();
+      const envelope = audioContext.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      envelope.gain.setValueAtTime(0.0001, startAt);
+      envelope.gain.exponentialRampToValueAtTime(volume, startAt + 0.015);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      oscillator.connect(envelope);
+      envelope.connect(musicMaster);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration);
+    }
+
+    function startMusic() {
+      if (musicTimer !== null || !musicEnabled || !started || !running) return;
+
+      const now = audioContext.currentTime;
+      musicMaster.gain.cancelScheduledValues(now);
+      musicMaster.gain.setTargetAtTime(0.65, now, 0.03);
+      musicStep = 0;
+
+      const playStep = () => {
+        if (!musicEnabled || !started || !running) {
+          stopMusic();
+          return;
+        }
+
+        const startAt = audioContext.currentTime + 0.02;
+        const note = melody[musicStep];
+        const bass = bassline[musicStep];
+        if (note) playMusicTone(note, startAt, 0.17, "square", 0.035);
+        if (bass) playMusicTone(bass, startAt, 0.2, "triangle", 0.025);
+        musicStep = (musicStep + 1) % melody.length;
+      };
+
+      playStep();
+      musicTimer = setInterval(playStep, 210);
+    }
+
+    function requestMusicStart() {
+      if (!musicEnabled || !started || !running || !ensureAudioContext()) return;
+
+      audioContext.resume().then(() => {
+        startMusic();
+      }).catch((error) => {
+        stopMusic();
+        musicEnabled = false;
+        updateMusicButton();
+        musicButton.title = "音声再生に失敗しました";
+        console.error("Unable to start game music.", error);
+      });
+    }
+
+    function stopMusic() {
+      if (musicTimer !== null) {
+        clearInterval(musicTimer);
+        musicTimer = null;
+      }
+      if (musicMaster && audioContext.state !== "closed") {
+        const now = audioContext.currentTime;
+        musicMaster.gain.cancelScheduledValues(now);
+        musicMaster.gain.setTargetAtTime(0, now, 0.03);
+      }
+    }
+
+    function resetLevel() {
+      tiles = createMaze();
+
+      player = {
+        x: TILE + TILE / 2,
+        y: TILE + TILE / 2,
+        radius: 11,
+        speed: 105,
+        kind: "player",
+        invulnerableUntil: 0,
+        direction: { x: 0, y: 0 },
+        nextDirection: { x: 0, y: 0 },
+        lastCenteredTile: null
+      };
+
+      ghosts = [
+        { x: 9 * TILE + TILE / 2, y: 11 * TILE + TILE / 2, radius: 11, speed: 78, color: "#ff3b3b", kind: "ghost", behavior: "chase", state: "house", houseDelay: 500, releaseAt: 0, direction: { x: 0, y: 0 }, lastCenteredTile: null },
+        { x: 9 * TILE + TILE / 2, y: 12 * TILE + TILE / 2, radius: 11, speed: 73, color: "#ff82d9", kind: "ghost", behavior: "ambush", state: "house", houseDelay: 1800, releaseAt: 0, direction: { x: 0, y: 0 }, lastCenteredTile: null },
+        { x: 9 * TILE + TILE / 2, y: 13 * TILE + TILE / 2, radius: 11, speed: 68, color: "#55d7ff", kind: "ghost", behavior: "random", state: "house", houseDelay: 3200, releaseAt: 0, direction: { x: 0, y: 0 }, lastCenteredTile: null }
+      ];
+
+      pendingDirection = { x: 0, y: 0 };
+      frightenedUntil = 0;
+      won = false;
+      running = true;
+    }
+
+    function resetGame(startImmediately) {
+      stopMusic();
+      score = 0;
+      lives = 3;
+      level = 1;
+      mouthPhase = 0;
+      lastTime = performance.now();
+      resetLevel();
+      started = false;
+      restartButton.textContent = "スタート";
+      cancelAnimationFrame(animationId);
+      if (previewMode) draw();
+      else animationId = requestAnimationFrame(loop);
+      if (startImmediately) startGame();
+    }
+
+    function startGame() {
+      started = true;
+      const now = performance.now();
+      ghosts.forEach((ghost) => {
+        ghost.releaseAt = now + ghost.houseDelay;
+      });
+      restartButton.textContent = "リスタート";
+      requestMusicStart();
+    }
+
+    function startOrRestart() {
+      if (!started && running) {
+        startGame();
+        return;
+      }
+      resetGame(true);
+    }
+
+    function isWall(col, row) {
+      if (row < 0 || row >= ROWS) return true;
+      if (col < 0 || col >= COLS) return false;
+      return tiles[row][col] === "#";
+    }
+
+    function tileAtEntity(entity) {
+      return {
+        col: Math.floor(entity.x / TILE),
+        row: Math.floor(entity.y / TILE)
+      };
+    }
+
+    function centerOfTile(col, row) {
+      return {
+        x: col * TILE + TILE / 2,
+        y: row * TILE + TILE / 2
+      };
+    }
+
+    function atCenter(entity) {
+      const col = Math.floor(entity.x / TILE);
+      const row = Math.floor(entity.y / TILE);
+      const center = centerOfTile(col, row);
+      return Math.abs(entity.x - center.x) < 3.5 && Math.abs(entity.y - center.y) < 3.5;
+    }
+
+    function canMove(entity, direction) {
+      if (!direction || (!direction.x && !direction.y)) return false;
+      const { col, row } = tileAtEntity(entity);
+      const nextCol = col + direction.x;
+      const nextRow = row + direction.y;
+      return !isWall(nextCol, nextRow) &&
+        !(entity.kind === "player" && ["=", "h"].includes(tiles[nextRow]?.[nextCol]));
+    }
+
+    function findDirection(startCol, startRow, targetCol, targetRow) {
+      if (startCol === targetCol && startRow === targetRow) return { x: 0, y: 0 };
+
+      const directions = [
+        { x: 1, y: 0 },
+        { x: -1, y: 0 },
+        { x: 0, y: 1 },
+        { x: 0, y: -1 }
+      ];
+      const queue = [{ col: startCol, row: startRow, firstDirection: null }];
+      const visited = new Set([`${startCol},${startRow}`]);
+
+      for (let index = 0; index < queue.length; index += 1) {
+        const current = queue[index];
+        for (const direction of directions) {
+          const col = current.col + direction.x;
+          const row = current.row + direction.y;
+          const key = `${col},${row}`;
+          if (isWall(col, row) || visited.has(key)) continue;
+
+          const firstDirection = current.firstDirection || direction;
+          if (col === targetCol && row === targetRow) return firstDirection;
+
+          visited.add(key);
+          queue.push({ col, row, firstDirection });
+        }
+      }
+
+      return { x: 0, y: 0 };
+    }
+
+    function moveEntity(entity, direction, dt, speed) {
+      entity.x += direction.x * speed * dt;
+      entity.y += direction.y * speed * dt;
+
+      if (entity.x < -entity.radius) entity.x = WIDTH + entity.radius;
+      if (entity.x > WIDTH + entity.radius) entity.x = -entity.radius;
+    }
+
+    function handlePlayerDirection() {
+      let desired = null;
+      if (keys.has("ArrowLeft") || keys.has("a")) desired = { x: -1, y: 0 };
+      if (keys.has("ArrowRight") || keys.has("d")) desired = { x: 1, y: 0 };
+      if (keys.has("ArrowUp") || keys.has("w")) desired = { x: 0, y: -1 };
+      if (keys.has("ArrowDown") || keys.has("s")) desired = { x: 0, y: 1 };
+      if (desired) pendingDirection = desired;
+    }
+
+    function updatePlayer(dt) {
+      handlePlayerDirection();
+
+      if (atCenter(player)) {
+        const col = Math.floor(player.x / TILE);
+        const row = Math.floor(player.y / TILE);
+        const tileKey = `${col},${row}`;
+        if (player.lastCenteredTile !== tileKey || (!player.direction.x && !player.direction.y)) {
+          const center = centerOfTile(col, row);
+          player.x = center.x;
+          player.y = center.y;
+          player.lastCenteredTile = tileKey;
+
+          if (canMove(player, pendingDirection)) {
+            player.direction = pendingDirection;
+          }
+          if (!canMove(player, player.direction)) {
+            player.direction = { x: 0, y: 0 };
+          }
+
+          const tile = tiles[row]?.[col];
+          if (tile === "." || tile === "o") {
+            tiles[row][col] = " ";
+            score += tile === "o" ? 50 : 10;
+            if (tile === "o") frightenedUntil = performance.now() + 7000;
+          }
+        }
+      }
+
+      moveEntity(player, player.direction, dt, player.speed);
+      mouthPhase += dt * 12;
+    }
+
+    function chooseGhostDirection(ghost) {
+      if (!atCenter(ghost)) return ghost.direction;
+
+      const col = Math.floor(ghost.x / TILE);
+      const row = Math.floor(ghost.y / TILE);
+      const tileKey = `${col},${row}`;
+      const atHome = col === 9 && row === 12;
+      if (ghost.lastCenteredTile === tileKey && !(ghost.state === "returning" && atHome)) {
+        return ghost.direction;
+      }
+
+      const center = centerOfTile(col, row);
+      ghost.x = center.x;
+      ghost.y = center.y;
+      ghost.lastCenteredTile = tileKey;
+
+      if (ghost.state === "returning" && atHome) {
+        ghost.state = "house";
+        ghost.releaseAt = performance.now() + 1400;
+        return { x: 0, y: 0 };
+      }
+      if (ghost.state === "house") return { x: 0, y: 0 };
+      if (ghost.state === "exiting") return { x: 0, y: -1 };
+
+      if (ghost.state === "returning") {
+        return findDirection(col, row, 9, 12);
+      }
+
+      if (performance.now() < frightenedUntil) {
+        return chooseRandomDirection(ghost, false);
+      }
+
+      if (ghost.behavior === "random") {
+        return chooseRandomDirection(ghost, true);
+      }
+
+      const target = ghost.behavior === "ambush"
+        ? getAmbushTarget()
+        : tileAtEntity(player);
+      return findDirection(col, row, target.col, target.row);
+    }
+
+    function chooseRandomDirection(ghost, avoidReverse) {
+      const directions = [
+        { x: 1, y: 0 },
+        { x: -1, y: 0 },
+        { x: 0, y: 1 },
+        { x: 0, y: -1 }
+      ];
+      let choices = directions.filter((direction) => canMove(ghost, direction));
+      if (avoidReverse) {
+        const forwardChoices = choices.filter((direction) => (
+          direction.x !== -ghost.direction.x ||
+          direction.y !== -ghost.direction.y
+        ));
+        if (forwardChoices.length) choices = forwardChoices;
+      }
+      return choices.length
+        ? choices[Math.floor(Math.random() * choices.length)]
+        : { x: 0, y: 0 };
+    }
+
+    function getAmbushTarget() {
+      const target = tileAtEntity(player);
+      const direction = player.direction;
+      for (let step = 0; step < 4; step += 1) {
+        const col = target.col + direction.x;
+        const row = target.row + direction.y;
+        if (
+          col <= 0 ||
+          col >= COLS - 1 ||
+          row <= 0 ||
+          row >= ROWS - 1 ||
+          isWall(col, row)
+        ) {
+          break;
+        }
+        target.col = col;
+        target.row = row;
+      }
+      return target;
+    }
+
+    function updateGhosts(dt) {
+      const now = performance.now();
+      for (const ghost of ghosts) {
+        if (ghost.state === "house") {
+          if (now < ghost.releaseAt) continue;
+          ghost.state = "exiting";
+          ghost.x = 9 * TILE + TILE / 2;
+          ghost.y = 12 * TILE + TILE / 2;
+          ghost.direction = { x: 0, y: -1 };
+          ghost.lastCenteredTile = "9,12";
+        }
+
+        ghost.direction = chooseGhostDirection(ghost);
+        if (ghost.state === "house") continue;
+        moveEntity(ghost, ghost.direction, dt, ghost.speed);
+        if (ghost.state === "exiting" && tileAtEntity(ghost).row < 9) {
+          ghost.state = "active";
+        }
+        if (ghost.state === "returning") continue;
+
+        const dx = player.x - ghost.x;
+        const dy = player.y - ghost.y;
+        if (Math.hypot(dx, dy) < player.radius + ghost.radius - 4) {
+          if (performance.now() < frightenedUntil) {
+            ghost.state = "returning";
+            ghost.lastCenteredTile = null;
+            score += 200;
+          } else if (now >= player.invulnerableUntil) {
+            lives -= 1;
+            if (lives <= 0) {
+              running = false;
+              stopMusic();
+            } else {
+              player.x = TILE + TILE / 2;
+              player.y = TILE + TILE / 2;
+              player.direction = { x: 0, y: 0 };
+              player.nextDirection = { x: 0, y: 0 };
+              player.lastCenteredTile = null;
+              player.invulnerableUntil = now + 1200;
+              pendingDirection = { x: 0, y: 0 };
+            }
+          }
+        }
+      }
+    }
+
+    function checkWin() {
+      for (const row of tiles) {
+        if (row.includes(".") || row.includes("o")) return false;
+      }
+      won = true;
+      running = false;
+      stopMusic();
+      return true;
+    }
+
+    function update(dt) {
+      if (!started || !running) return;
+      updatePlayer(dt);
+      updateGhosts(dt);
+      checkWin();
+    }
+
+    function drawMap() {
+      ctx.fillStyle = "#050505";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      for (let row = 0; row < ROWS; row += 1) {
+        for (let col = 0; col < COLS; col += 1) {
+          const tile = tiles[row][col];
+          const x = col * TILE;
+          const y = row * TILE;
+
+          if (tile === "#") {
+            ctx.fillStyle = "#2038a8";
+            ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            ctx.strokeStyle = "#4a66ff";
+            ctx.strokeRect(x + 3.5, y + 3.5, TILE - 7, TILE - 7);
+          } else if (tile === ".") {
+            ctx.fillStyle = "#ffd7a3";
+            ctx.beginPath();
+            ctx.arc(x + TILE / 2, y + TILE / 2, 3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tile === "o") {
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(x + TILE / 2, y + TILE / 2, 7, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tile === "h") {
+            ctx.fillStyle = "#111528";
+            ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          } else if (tile === "=") {
+            ctx.fillStyle = "#ff8bd4";
+            ctx.fillRect(x + 2, y + 13, TILE - 4, 4);
+          }
+        }
+      }
+    }
+
+    function drawPlayer() {
+      let angle = 0;
+      if (player.direction.x > 0) angle = 0;
+      if (player.direction.x < 0) angle = Math.PI;
+      if (player.direction.y < 0) angle = -Math.PI / 2;
+      if (player.direction.y > 0) angle = Math.PI / 2;
+
+      const mouth = 0.12 + Math.abs(Math.sin(mouthPhase)) * 0.22;
+      ctx.fillStyle = "#ffe600";
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.arc(player.x, player.y, player.radius, angle + mouth * Math.PI, angle + (2 - mouth) * Math.PI);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawGhost(ghost) {
+      if (ghost.state === "returning") {
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.ellipse(ghost.x - 4, ghost.y, 3.5, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(ghost.x + 4, ghost.y, 3.5, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#242b66";
+        ctx.beginPath();
+        ctx.arc(ghost.x - 4 + ghost.direction.x * 1.5, ghost.y + ghost.direction.y * 1.5, 1.6, 0, Math.PI * 2);
+        ctx.arc(ghost.x + 4 + ghost.direction.x * 1.5, ghost.y + ghost.direction.y * 1.5, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+
+      const frightened = ghost.state !== "house" && performance.now() < frightenedUntil;
+      ctx.fillStyle = frightened ? "#3d55ef" : ghost.color;
+      ctx.beginPath();
+      ctx.arc(ghost.x, ghost.y - 1, ghost.radius, Math.PI, 0);
+      ctx.lineTo(ghost.x + ghost.radius, ghost.y + ghost.radius);
+      ctx.lineTo(ghost.x + 7, ghost.y + 7);
+      ctx.lineTo(ghost.x, ghost.y + ghost.radius);
+      ctx.lineTo(ghost.x - 7, ghost.y + 7);
+      ctx.lineTo(ghost.x - ghost.radius, ghost.y + ghost.radius);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(ghost.x - 4, ghost.y - 3, 3, 0, Math.PI * 2);
+      ctx.arc(ghost.x + 4, ghost.y - 3, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = frightened ? "#fff" : "#224";
+      ctx.beginPath();
+      ctx.arc(ghost.x - 4 + ghost.direction.x * 1.5, ghost.y - 3 + ghost.direction.y * 1.5, 1.4, 0, Math.PI * 2);
+      ctx.arc(ghost.x + 4 + ghost.direction.x * 1.5, ghost.y - 3 + ghost.direction.y * 1.5, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawHud() {
+      scoreDisplay.textContent = `SCORE ${score.toString().padStart(5, "0")}`;
+      levelDisplay.textContent = `LEVEL ${level}`;
+      livesDisplay.textContent = `LIVES ${lives}`;
+    }
+
+    function draw() {
+      drawMap();
+      drawHud();
+      drawPlayer();
+      ghosts.forEach(drawGhost);
+
+      if ((!started || !running) && !previewMode) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffe600";
+        ctx.font = "36px 'Courier New', monospace";
+        ctx.fillText(!started ? "READY!" : won ? "CLEAR!" : "GAME OVER", WIDTH / 2, HEIGHT / 2 - 10);
+        ctx.font = "20px 'Courier New', monospace";
+        ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, WIDTH / 2, HEIGHT / 2 + 34);
+        ctx.fillText(!started ? "矢印キーまたはスタートボタンで開始" : "リスタートボタンでもう一度遊べます", WIDTH / 2, HEIGHT / 2 + 68);
+        ctx.textAlign = "left";
+      }
+    }
+
+    function loop(time) {
+      const dt = Math.min((time - lastTime) / 1000, 0.033);
+      lastTime = time;
+      update(dt);
+      draw();
+      animationId = requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "W", "A", "S", "D"].includes(event.key)) {
+        event.preventDefault();
+      }
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      keys.add(key);
+      if (!started && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d"].includes(key)) {
+        startGame();
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      keys.delete(key);
+    });
+
+    restartButton.addEventListener("click", startOrRestart);
+    musicButton.addEventListener("click", () => {
+      musicEnabled = !musicEnabled;
+      updateMusicButton();
+      if (musicEnabled) requestMusicStart();
+      else stopMusic();
+    });
+
+    updateMusicButton();
+    resetGame(false);
+  </script>
+</body>
+</html>

@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>インベーダーゲーム</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background: #05070a;
+      color: #86ff95;
+    }
+
+    body.preview-mode {
+      width: 100vw;
+      height: 100vh;
+      min-height: 0;
+      display: block;
+      overflow: hidden;
+    }
+
+    .game-shell {
+      width: min(92vw, 760px);
+      text-align: center;
+    }
+
+    body.preview-mode .game-shell {
+      width: 100vw;
+      height: 100vh;
+    }
+
+    h1 {
+      margin: 12px 0;
+      font-size: clamp(20px, 5vw, 34px);
+      letter-spacing: 0.15em;
+      text-shadow: 0 0 12px #86ff95;
+    }
+
+    canvas {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      display: block;
+      border: 2px solid #86ff95;
+      background: #000;
+      box-shadow: 0 0 22px rgba(134, 255, 149, 0.18);
+      image-rendering: pixelated;
+    }
+
+    body.preview-mode h1,
+    body.preview-mode .controls {
+      display: none;
+    }
+
+    body.preview-mode canvas {
+      width: 100vw;
+      height: 100vh;
+      border: 0;
+      box-shadow: none;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      color: #d4d4d4;
+      font-size: 14px;
+    }
+
+    button,
+    .menu-link {
+      display: inline-block;
+      border: 1px solid #86ff95;
+      border-radius: 0;
+      padding: 8px 14px;
+      background: #101812;
+      color: #86ff95;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    button:hover,
+    button:focus-visible,
+    .menu-link:hover,
+    .menu-link:focus-visible {
+      background: #86ff95;
+      color: #05070a;
+    }
+
+    @media (max-width: 520px) {
+      .controls {
+        align-items: flex-start;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <h1>スペースインベーダー</h1>
+    <canvas id="game" width="720" height="540" aria-label="インベーダーゲーム"></canvas>
+    <div class="controls">
+      <span>← → / A D: 移動　スペース: 発射</span>
+      <a class="menu-link" href="index.html">メニューに戻る</a>
+      <button id="restart" type="button">リスタート</button>
+    </div>
+  </main>
+
+  <script>
+    const previewMode = new URLSearchParams(window.location.search).get("preview") === "1";
+    if (previewMode) document.body.classList.add("preview-mode");
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const restartButton = document.getElementById("restart");
+
+    const WIDTH = canvas.width;
+    const HEIGHT = canvas.height;
+    const keys = new Set();
+
+    let player;
+    let invaders;
+    let bullets;
+    let enemyBullets;
+    let bunkers;
+    let score;
+    let lives;
+    let level;
+    let invaderDirection;
+    let invaderStepTimer;
+    let enemyFireTimer;
+    let running;
+    let lastTime;
+    let animationId;
+
+    function makeInvaders() {
+      const result = [];
+      const rows = 5;
+      const cols = 10;
+      const gapX = 54;
+      const gapY = 42;
+
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          result.push({
+            x: 116 + col * gapX,
+            y: 72 + row * gapY,
+            width: 34,
+            height: 24,
+            alive: true,
+            type: row
+          });
+        }
+      }
+      return result;
+    }
+
+    function makeBunkers() {
+      const result = [];
+      const bunkerWidth = 86;
+
+      for (let b = 0; b < 4; b += 1) {
+        const startX = 75 + b * 170;
+        for (let row = 0; row < 5; row += 1) {
+          for (let col = 0; col < 10; col += 1) {
+            const isTopCurve = row === 0 && (col < 3 || col > 6);
+            const isBottomCutout = row > 2 && col > 3 && col < 6;
+            if (!isTopCurve && !isBottomCutout) {
+              result.push({
+                x: startX + col * 8,
+                y: 410 + row * 8,
+                width: 8,
+                height: 8,
+                hp: 2
+              });
+            }
+          }
+        }
+      }
+      return result;
+    }
+
+    function resetGame() {
+      player = { x: WIDTH / 2 - 22, y: 500, width: 44, height: 22, speed: 280, cooldown: 0 };
+      invaders = makeInvaders();
+      bullets = [];
+      enemyBullets = [];
+      bunkers = makeBunkers();
+      score = 0;
+      lives = 3;
+      level = 1;
+      invaderDirection = 1;
+      invaderStepTimer = 0;
+      enemyFireTimer = 1;
+      running = true;
+      lastTime = performance.now();
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y;
+    }
+
+    function drawPlayer() {
+      ctx.fillStyle = "#86ff95";
+      ctx.fillRect(player.x + 18, player.y, 8, 7);
+      ctx.fillRect(player.x + 14, player.y + 7, 16, 7);
+      ctx.fillRect(player.x, player.y + 14, 44, 8);
+    }
+
+    function drawInvader(invader) {
+      const colors = ["#ff7b7b", "#ffb86b", "#ffff73", "#86ff95", "#7dcfff"];
+      ctx.fillStyle = colors[invader.type];
+
+      ctx.fillRect(invader.x + 6, invader.y, 22, 4);
+      ctx.fillRect(invader.x + 2, invader.y + 4, 30, 8);
+      ctx.fillRect(invader.x, invader.y + 12, 34, 8);
+      ctx.fillRect(invader.x + 6, invader.y + 20, 6, 4);
+      ctx.fillRect(invader.x + 22, invader.y + 20, 6, 4);
+      ctx.clearRect(invader.x + 8, invader.y + 8, 4, 4);
+      ctx.clearRect(invader.x + 22, invader.y + 8, 4, 4);
+    }
+
+    function drawBunker(block) {
+      ctx.fillStyle = block.hp === 2 ? "#86ff95" : "#4d9a58";
+      ctx.fillRect(block.x, block.y, block.width, block.height);
+    }
+
+    function drawBackground() {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      ctx.fillStyle = "#1d5a2a";
+      ctx.fillRect(0, 486, WIDTH, 2);
+
+      ctx.fillStyle = "#3e7147";
+      for (let i = 0; i < 45; i += 1) {
+        const x = (i * 83) % WIDTH;
+        const y = (i * 47) % 470;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+
+    function drawHud() {
+      ctx.fillStyle = "#86ff95";
+      ctx.font = "18px 'Courier New', monospace";
+      ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, 16, 28);
+      ctx.fillText(`LIVES ${lives}`, 610, 28);
+      ctx.fillText(`LEVEL ${level}`, 330, 28);
+    }
+
+    function firePlayerBullet() {
+      if (player.cooldown <= 0 && bullets.length < 3) {
+        bullets.push({
+          x: player.x + player.width / 2 - 2,
+          y: player.y - 12,
+          width: 4,
+          height: 12,
+          speed: 440
+        });
+        player.cooldown = 0.28;
+      }
+    }
+
+    function fireEnemyBullet() {
+      const alive = invaders.filter((invader) => invader.alive);
+      if (!alive.length) return;
+
+      const bottomByColumn = new Map();
+      alive.forEach((invader) => {
+        const col = Math.round((invader.x - 116) / 54);
+        const current = bottomByColumn.get(col);
+        if (!current || invader.y > current.y) {
+          bottomByColumn.set(col, invader);
+        }
+      });
+
+      const shooters = [...bottomByColumn.values()];
+      const shooter = shooters[Math.floor(Math.random() * shooters.length)];
+      enemyBullets.push({
+        x: shooter.x + shooter.width / 2 - 2,
+        y: shooter.y + shooter.height,
+        width: 4,
+        height: 14,
+        speed: 180 + level * 18
+      });
+    }
+
+    function updateInvaders(dt) {
+      invaderStepTimer -= dt;
+      if (invaderStepTimer > 0) return;
+
+      const alive = invaders.filter((invader) => invader.alive);
+      if (!alive.length) return;
+
+      const leftEdge = Math.min(...alive.map((invader) => invader.x));
+      const rightEdge = Math.max(...alive.map((invader) => invader.x + invader.width));
+
+      if ((invaderDirection > 0 && rightEdge >= WIDTH - 22) ||
+          (invaderDirection < 0 && leftEdge <= 22)) {
+        invaderDirection *= -1;
+        alive.forEach((invader) => {
+          invader.y += 16;
+        });
+      } else {
+        const aliveRatio = alive.length / 50;
+        const speed = 8 + (1 - aliveRatio) * 18;
+        alive.forEach((invader) => {
+          invader.x += invaderDirection * speed;
+        });
+      }
+
+      invaderStepTimer = Math.max(0.12, 0.65 - (level - 1) * 0.04);
+    }
+
+    function update(dt) {
+      if (!running) return;
+
+      player.cooldown = Math.max(0, player.cooldown - dt);
+
+      if (keys.has("ArrowLeft") || keys.has("a")) {
+        player.x -= player.speed * dt;
+      }
+      if (keys.has("ArrowRight") || keys.has("d")) {
+        player.x += player.speed * dt;
+      }
+      player.x = Math.max(0, Math.min(WIDTH - player.width, player.x));
+
+      if (keys.has(" ")) firePlayerBullet();
+
+      updateInvaders(dt);
+
+      enemyFireTimer -= dt;
+      if (enemyFireTimer <= 0) {
+        fireEnemyBullet();
+        enemyFireTimer = Math.max(0.32, 1.15 - level * 0.08);
+      }
+
+      bullets.forEach((bullet) => {
+        bullet.y -= bullet.speed * dt;
+      });
+      enemyBullets.forEach((bullet) => {
+        bullet.y += bullet.speed * dt;
+      });
+
+      for (const bullet of bullets) {
+        for (const invader of invaders) {
+          if (invader.alive && rectsOverlap(bullet, invader)) {
+            invader.alive = false;
+            bullet.y = -100;
+            score += (5 - invader.type) * 10;
+          }
+        }
+      }
+
+      for (const bullet of bullets) {
+        for (const block of bunkers) {
+          if (block.hp > 0 && rectsOverlap(bullet, block)) {
+            block.hp -= 1;
+            bullet.y = -100;
+          }
+        }
+      }
+
+      for (const bullet of enemyBullets) {
+        for (const block of bunkers) {
+          if (block.hp > 0 && rectsOverlap(bullet, block)) {
+            block.hp -= 1;
+            bullet.y = HEIGHT + 100;
+          }
+        }
+      }
+
+      for (const bullet of enemyBullets) {
+        if (rectsOverlap(bullet, player)) {
+          bullet.y = HEIGHT + 100;
+          lives -= 1;
+          if (lives <= 0) {
+            running = false;
+          }
+        }
+      }
+
+      bullets = bullets.filter((bullet) => bullet.y + bullet.height > 0);
+      enemyBullets = enemyBullets.filter((bullet) => bullet.y < HEIGHT);
+      bunkers = bunkers.filter((block) => block.hp > 0);
+
+      const invadersAlive = invaders.some((invader) => invader.alive);
+      if (!invadersAlive) {
+        level += 1;
+        invaders = makeInvaders();
+        enemyBullets = [];
+        invaderDirection = 1;
+        invaderStepTimer = 0;
+      }
+
+      if (invaders.some((invader) => invader.alive && invader.y + invader.height >= player.y)) {
+        running = false;
+      }
+    }
+
+    function draw() {
+      drawBackground();
+      drawHud();
+
+      if (lives > 0) drawPlayer();
+      invaders.forEach((invader) => {
+        if (invader.alive) drawInvader(invader);
+      });
+      bunkers.forEach(drawBunker);
+
+      ctx.fillStyle = "#ffff73";
+      bullets.forEach((bullet) => {
+        ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+      });
+
+      ctx.fillStyle = "#ff7b7b";
+      enemyBullets.forEach((bullet) => {
+        ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+      });
+
+      if (!running) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#86ff95";
+        ctx.font = "36px 'Courier New', monospace";
+        ctx.fillText("GAME OVER", WIDTH / 2, HEIGHT / 2 - 18);
+        ctx.font = "20px 'Courier New', monospace";
+        ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, WIDTH / 2, HEIGHT / 2 + 24);
+        ctx.fillText("リスタートボタンを押してください", WIDTH / 2, HEIGHT / 2 + 58);
+        ctx.textAlign = "left";
+      }
+    }
+
+    function loop(time) {
+      const dt = Math.min((time - lastTime) / 1000, 0.033);
+      lastTime = time;
+      update(dt);
+      draw();
+      animationId = requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowLeft", "ArrowRight", " ", "a", "d", "A", "D"].includes(event.key)) {
+        event.preventDefault();
+      }
+      keys.add(event.key.length === 1 ? event.key.toLowerCase() : event.key);
+    });
+
+    window.addEventListener("keyup", (event) => {
+      keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
+    });
+
+    restartButton.addEventListener("click", () => {
+      cancelAnimationFrame(animationId);
+      resetGame();
+      if (previewMode) draw();
+      else animationId = requestAnimationFrame(loop);
+    });
+
+    resetGame();
+    if (previewMode) draw();
+    else animationId = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
