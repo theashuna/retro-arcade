@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ブロックパズル</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background: #070a12;
+      color: #59e1ff;
+    }
+
+    .game-shell {
+      width: min(94vw, 520px);
+      margin: 0 auto;
+      padding: 10px 0 24px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 8px 0;
+      font-size: clamp(20px, 5vw, 32px);
+      letter-spacing: 0.14em;
+      text-shadow: 0 0 12px rgba(89, 225, 255, 0.45);
+    }
+
+    .stage {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .board {
+      display: block;
+      width: min(62vw, 300px);
+      height: auto;
+      border: 2px solid #59e1ff;
+      background: #03050a;
+      image-rendering: pixelated;
+    }
+
+    .side-panel {
+      width: 132px;
+      display: grid;
+      gap: 8px;
+      text-align: left;
+    }
+
+    .stat {
+      padding: 8px;
+      border: 1px solid #2c6676;
+      background: #0a1119;
+    }
+
+    .stat-label {
+      display: block;
+      color: #9aa8b2;
+      font-size: 11px;
+    }
+
+    .stat-value {
+      display: block;
+      margin-top: 4px;
+      color: #f0fbff;
+      font-size: 18px;
+    }
+
+    #next-piece {
+      display: block;
+      width: 100%;
+      height: 100px;
+      margin-top: 4px;
+      background: #03050a;
+    }
+
+    .keyboard-help {
+      color: #b7c3ca;
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .touch-controls {
+      display: none;
+      width: max-content;
+      margin: 12px auto;
+      grid-template-columns: repeat(3, 64px);
+      grid-template-rows: repeat(3, 58px);
+      gap: 6px;
+      grid-template-areas:
+        ". rotate drop"
+        "left down right"
+        ". pause .";
+      touch-action: none;
+      user-select: none;
+    }
+
+    .touch-controls button {
+      min-width: 0;
+      min-height: 58px;
+      padding: 4px;
+      font-size: 13px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .touch-controls [data-action="left"] { grid-area: left; }
+    .touch-controls [data-action="right"] { grid-area: right; }
+    .touch-controls [data-action="down"] { grid-area: down; }
+    .touch-controls [data-action="rotate"] { grid-area: rotate; }
+    .touch-controls [data-action="drop"] { grid-area: drop; }
+    .touch-controls [data-action="pause"] { grid-area: pause; }
+
+    button,
+    .menu-link {
+      display: inline-block;
+      border: 1px solid #59e1ff;
+      border-radius: 0;
+      padding: 8px 12px;
+      background: #101923;
+      color: #59e1ff;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    button:hover,
+    button:focus-visible,
+    .menu-link:hover,
+    .menu-link:focus-visible {
+      background: #59e1ff;
+      color: #03050a;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .preview-mode {
+      width: 100vw;
+      height: 100vh;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    body.preview-mode .game-shell {
+      width: 100vw;
+      height: 100vh;
+      padding: 0;
+    }
+
+    body.preview-mode h1,
+    body.preview-mode .side-panel,
+    body.preview-mode .touch-controls,
+    body.preview-mode .controls {
+      display: none;
+    }
+
+    body.preview-mode .stage {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    body.preview-mode .board {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    @media (max-width: 700px), (pointer: coarse) {
+      .stage {
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .board {
+        width: min(78vw, 300px);
+      }
+
+      .side-panel {
+        width: min(78vw, 300px);
+        grid-template-columns: 1fr 1fr 1fr;
+        align-items: center;
+      }
+
+      .stat {
+        min-height: 56px;
+      }
+
+      #next-piece {
+        height: 72px;
+      }
+
+      .keyboard-help {
+        grid-column: 1 / -1;
+        text-align: center;
+      }
+
+      .touch-controls {
+        display: grid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <h1>BLOCK DROP</h1>
+    <div class="stage">
+      <canvas id="game" class="board" width="300" height="600" aria-label="ブロックパズル"></canvas>
+      <aside class="side-panel" aria-live="polite">
+        <div class="stat">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="score">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">LINES</span>
+          <span class="stat-value" id="lines">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">LEVEL</span>
+          <span class="stat-value" id="level">1</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">NEXT</span>
+          <canvas id="next-piece" width="120" height="100" aria-label="次のブロック"></canvas>
+        </div>
+        <p class="keyboard-help">← → 移動　↓ 下降<br>↑ / X 回転　Z 逆回転<br>Space 一気に落とす　P 一時停止</p>
+      </aside>
+    </div>
+    <div class="touch-controls" role="group" aria-label="タッチ操作">
+      <button type="button" data-action="rotate" aria-label="回転">回転</button>
+      <button type="button" data-action="drop" aria-label="一気に落とす">落下</button>
+      <button type="button" data-action="left" aria-label="左へ">◀</button>
+      <button type="button" data-action="down" aria-label="下へ">▼</button>
+      <button type="button" data-action="right" aria-label="右へ">▶</button>
+      <button type="button" data-action="pause" aria-label="一時停止">停止</button>
+    </div>
+    <div class="controls">
+      <a class="menu-link" href="index.html">メニューに戻る</a>
+      <button id="start-button" type="button">スタート</button>
+    </div>
+  </main>
+
+  <script>
+    const previewMode = new URLSearchParams(window.location.search).get("preview") === "1";
+    if (previewMode) document.body.classList.add("preview-mode");
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const nextCanvas = document.getElementById("next-piece");
+    const nextCtx = nextCanvas.getContext("2d");
+    const scoreDisplay = document.getElementById("score");
+    const linesDisplay = document.getElementById("lines");
+    const levelDisplay = document.getElementById("level");
+    const startButton = document.getElementById("start-button");
+
+    const COLS = 10;
+    const ROWS = 20;
+    const CELL = 30;
+    const shapes = {
+      I: { color: "#59e1ff", matrix: [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]] },
+      O: { color: "#ffd166", matrix: [[1, 1], [1, 1]] },
+      T: { color: "#c77dff", matrix: [[0, 1, 0], [1, 1, 1], [0, 0, 0]] },
+      S: { color: "#80ed99", matrix: [[0, 1, 1], [1, 1, 0], [0, 0, 0]] },
+      Z: { color: "#ff6b6b", matrix: [[1, 1, 0], [0, 1, 1], [0, 0, 0]] },
+      J: { color: "#6c9cff", matrix: [[1, 0, 0], [1, 1, 1], [0, 0, 0]] },
+      L: { color: "#ff9f43", matrix: [[0, 0, 1], [1, 1, 1], [0, 0, 0]] }
+    };
+
+    let board;
+    let bag;
+    let queue;
+    let currentPiece;
+    let score;
+    let lines;
+    let level;
+    let state;
+    let dropTimer;
+    let groundedTimer;
+    let horizontalTimer;
+    let lastTime;
+    let animationId;
+    const heldActions = new Set();
+    const smokeParticles = [];
+    let downBlockedUntilRelease = false;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    let audioContext = null;
+    let bgmTimer = null;
+    let bgmIndex = 0;
+    const bgmNotes = [659.25, 0, 783.99, 987.77, 783.99, 0, 659.25, 587.33, 523.25, 0, 587.33, 659.25, 587.33, 523.25, 392, 0];
+    const scoreByLines = [0, 100, 300, 500, 800];
+
+    function activateAudio() {
+      if (!AudioContextConstructor) return;
+      if (!audioContext) audioContext = new AudioContextConstructor();
+      if (audioContext.state === "running") {
+        syncBgm();
+        return;
+      }
+      audioContext.resume()
+        .then(syncBgm)
+        .catch((error) => console.warn("Audio playback could not be started.", error));
+    }
+
+    function playTone(frequency, duration, volume, type = "square", startTime) {
+      if (!audioContext || !frequency) return;
+      if (startTime === undefined) startTime = audioContext.currentTime;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, startTime);
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(startTime);
+      oscillator.stop(startTime + duration);
+    }
+
+    function playLandingSound() {
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      playTone(196, 0.07, 0.04, "triangle", now);
+      playTone(130.81, 0.08, 0.035, "triangle", now + 0.035);
+    }
+
+    function playLineClearSound() {
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      [523.25, 659.25, 783.99].forEach((frequency, index) => {
+        playTone(frequency, 0.16, 0.035, "square", now + index * 0.045);
+      });
+    }
+
+    function playBgmStep() {
+      if (!audioContext || state !== "playing" || audioContext.state !== "running") return;
+      const frequency = bgmNotes[bgmIndex];
+      if (frequency) playTone(frequency, 0.13, 0.018);
+      bgmIndex = (bgmIndex + 1) % bgmNotes.length;
+    }
+
+    function syncBgm() {
+      if (!audioContext) return;
+      if (state === "playing" && bgmTimer === null) {
+        bgmIndex = 0;
+        playBgmStep();
+        bgmTimer = window.setInterval(playBgmStep, 170);
+      } else if (state !== "playing" && bgmTimer !== null) {
+        window.clearInterval(bgmTimer);
+        bgmTimer = null;
+      }
+    }
+
+    function createClearSmoke(rows) {
+      rows.forEach((row) => {
+        for (let col = 0; col < COLS; col += 1) {
+          for (let i = 0; i < 2; i += 1) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 18 + Math.random() * 48;
+            const lifetime = 0.35 + Math.random() * 0.3;
+            smokeParticles.push({
+              x: (col + 0.5) * CELL,
+              y: (row + 0.5) * CELL,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 16,
+              size: 2 + Math.random() * 3,
+              life: lifetime,
+              maxLife: lifetime,
+              color: Math.random() > 0.5 ? "#d7e2e8" : "#8faab5"
+            });
+          }
+        }
+      });
+    }
+
+    function updateSmoke(dt) {
+      for (let i = smokeParticles.length - 1; i >= 0; i -= 1) {
+        const particle = smokeParticles[i];
+        particle.life -= dt;
+        if (particle.life <= 0) {
+          smokeParticles.splice(i, 1);
+          continue;
+        }
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+        particle.vy += 18 * dt;
+        particle.size += 3 * dt;
+      }
+    }
+
+    function emptyBoard() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    }
+
+    function drawFromBag() {
+      if (!bag.length) {
+        bag = Object.keys(shapes);
+        for (let i = bag.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [bag[i], bag[j]] = [bag[j], bag[i]];
+        }
+      }
+      return bag.pop();
+    }
+
+    function fillQueue() {
+      while (queue.length < 3) queue.push(drawFromBag());
+    }
+
+    function canPlace(piece, x = piece.x, y = piece.y, matrix = piece.matrix) {
+      for (let row = 0; row < matrix.length; row += 1) {
+        for (let col = 0; col < matrix[row].length; col += 1) {
+          if (!matrix[row][col]) continue;
+          const boardX = x + col;
+          const boardY = y + row;
+          if (boardX < 0 || boardX >= COLS || boardY >= ROWS) return false;
+          if (boardY >= 0 && board[boardY][boardX]) return false;
+        }
+      }
+      return true;
+    }
+
+    function spawnPiece() {
+      fillQueue();
+      const type = queue.shift();
+      fillQueue();
+      currentPiece = {
+        type,
+        color: shapes[type].color,
+        matrix: shapes[type].matrix.map((row) => row.slice()),
+        x: Math.floor((COLS - shapes[type].matrix[0].length) / 2),
+        y: -1
+      };
+      if (!canPlace(currentPiece)) state = "over";
+      else refreshGroundedState();
+    }
+
+    function resetGame() {
+      board = emptyBoard();
+      bag = [];
+      queue = [];
+      score = 0;
+      lines = 0;
+      level = 1;
+      dropTimer = 0;
+      groundedTimer = null;
+      horizontalTimer = 0;
+      heldActions.clear();
+      downBlockedUntilRelease = false;
+      smokeParticles.length = 0;
+      state = "playing";
+      spawnPiece();
+      updateHud();
+      syncBgm();
+    }
+
+    function startGame() {
+      if (state === "playing") return;
+      if (state === "paused") {
+        state = "playing";
+        updateHud();
+        syncBgm();
+        return;
+      }
+      resetGame();
+    }
+
+    function updateHud() {
+      scoreDisplay.textContent = score.toString();
+      linesDisplay.textContent = lines.toString();
+      levelDisplay.textContent = level.toString();
+      startButton.textContent = state === "playing" ? "リスタート"
+        : state === "paused" ? "再開"
+          : state === "over" ? "もう一度" : "スタート";
+    }
+
+    function movePiece(dx, dy) {
+      if (!currentPiece || !canPlace(currentPiece, currentPiece.x + dx, currentPiece.y + dy)) {
+        return false;
+      }
+      currentPiece.x += dx;
+      currentPiece.y += dy;
+      refreshGroundedState();
+      return true;
+    }
+
+    function refreshGroundedState() {
+      if (!currentPiece) {
+        groundedTimer = null;
+        return;
+      }
+      const grounded = !canPlace(currentPiece, currentPiece.x, currentPiece.y + 1);
+      if (grounded && groundedTimer === null) {
+        groundedTimer = 0;
+        playLandingSound();
+      } else if (!grounded) {
+        groundedTimer = null;
+      }
+    }
+
+    function rotateMatrix(matrix, clockwise) {
+      if (clockwise) {
+        return matrix[0].map((_, col) => matrix.map((row) => row[col]).reverse());
+      }
+      return matrix[0].map((_, col) => matrix.map((row) => row[matrix[0].length - col - 1]));
+    }
+
+    function rotatePiece(clockwise) {
+      if (!currentPiece) return;
+      const rotated = rotateMatrix(currentPiece.matrix, clockwise);
+      for (const offset of [0, -1, 1, -2, 2]) {
+        if (canPlace(currentPiece, currentPiece.x + offset, currentPiece.y, rotated)) {
+          currentPiece.x += offset;
+          currentPiece.matrix = rotated;
+          refreshGroundedState();
+          return;
+        }
+      }
+    }
+
+    function clearLines() {
+      const clearedRows = [];
+      board.forEach((row, index) => {
+        if (row.every(Boolean)) clearedRows.push(index);
+      });
+      const cleared = clearedRows.length;
+      if (!cleared) return;
+      const remaining = board.filter((row) => row.some((cell) => !cell));
+      createClearSmoke(clearedRows);
+      playLineClearSound();
+      board = Array.from({ length: cleared }, () => Array(COLS).fill(null)).concat(remaining);
+      lines += cleared;
+      score += scoreByLines[cleared] * level;
+      level = Math.floor(lines / 10) + 1;
+      updateHud();
+    }
+
+    function lockPiece() {
+      for (let row = 0; row < currentPiece.matrix.length; row += 1) {
+        for (let col = 0; col < currentPiece.matrix[row].length; col += 1) {
+          if (!currentPiece.matrix[row][col]) continue;
+          const boardY = currentPiece.y + row;
+          if (boardY < 0) {
+            state = "over";
+            updateHud();
+            syncBgm();
+            return;
+          }
+          board[boardY][currentPiece.x + col] = currentPiece.color;
+        }
+      }
+      clearLines();
+      if (heldActions.has("down")) downBlockedUntilRelease = true;
+      heldActions.delete("down");
+      groundedTimer = null;
+      dropTimer = 0;
+      spawnPiece();
+      updateHud();
+      syncBgm();
+    }
+
+    function hardDrop() {
+      if (!currentPiece) return;
+      let distance = 0;
+      while (movePiece(0, 1)) distance += 1;
+      score += distance * 2;
+      refreshGroundedState();
+      updateHud();
+    }
+
+    function dropOneRow() {
+      if (!movePiece(0, 1)) refreshGroundedState();
+    }
+
+    function beginAction(action, repeated = false) {
+      if (action === "pause") {
+        if (repeated) return;
+        if (state === "playing") state = "paused";
+        else if (state === "paused") state = "playing";
+        else return;
+        updateHud();
+        syncBgm();
+        return;
+      }
+
+      if (action === "down" && downBlockedUntilRelease) return;
+      if (state !== "playing") startGame();
+      if (!currentPiece) return;
+
+      if (action === "left" || action === "right") {
+        if (!repeated) movePiece(action === "left" ? -1 : 1, 0);
+        if (!repeated) horizontalTimer = 0.18;
+        heldActions.add(action);
+      } else if (action === "down") {
+        heldActions.add(action);
+        if (!repeated) dropOneRow();
+      } else if (!repeated && action === "rotate") {
+        rotatePiece(true);
+      } else if (!repeated && action === "reverse") {
+        rotatePiece(false);
+      } else if (!repeated && action === "drop") {
+        hardDrop();
+      }
+    }
+
+    function endAction(action) {
+      heldActions.delete(action);
+      if (action === "down") downBlockedUntilRelease = false;
+    }
+
+    function update(dt) {
+      if (state !== "paused") updateSmoke(dt);
+      if (state !== "playing") return;
+      if (groundedTimer !== null) {
+        groundedTimer += dt;
+        if (groundedTimer >= 0.1) {
+          lockPiece();
+          return;
+        }
+      }
+
+      const direction = heldActions.has("left") ? -1 : heldActions.has("right") ? 1 : 0;
+      if (direction) {
+        horizontalTimer -= dt;
+        if (horizontalTimer <= 0) {
+          movePiece(direction, 0);
+          horizontalTimer = 0.09;
+        }
+      }
+
+      dropTimer += dt;
+      const interval = heldActions.has("down") ? 0.05 : Math.max(0.08, 0.8 - (level - 1) * 0.065);
+      while (dropTimer >= interval) {
+        dropTimer -= interval;
+        dropOneRow();
+        if (state !== "playing" || groundedTimer !== null) break;
+      }
+    }
+
+    function drawBlock(context, x, y, size, color, alpha = 1) {
+      if (y < 0) return;
+      context.globalAlpha = alpha;
+      context.fillStyle = color;
+      context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+      context.fillStyle = "rgba(255,255,255,0.24)";
+      context.fillRect(x * size + 2, y * size + 2, size - 4, Math.max(2, size * 0.12));
+      context.strokeStyle = "rgba(0,0,0,0.45)";
+      context.strokeRect(x * size + 1, y * size + 1, size - 2, size - 2);
+      context.globalAlpha = 1;
+    }
+
+    function drawPiece(piece, y = piece.y, alpha = 1) {
+      for (let row = 0; row < piece.matrix.length; row += 1) {
+        for (let col = 0; col < piece.matrix[row].length; col += 1) {
+          if (piece.matrix[row][col]) {
+            drawBlock(ctx, piece.x + col, y + row, CELL, piece.color, alpha);
+          }
+        }
+      }
+    }
+
+    function drawNextPiece() {
+      nextCtx.fillStyle = "#03050a";
+      nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+      if (!queue.length) return;
+      const type = queue[0];
+      const matrix = shapes[type].matrix;
+      const size = 20;
+      const width = matrix[0].length * size;
+      const height = matrix.length * size;
+      const offsetX = (nextCanvas.width - width) / 2;
+      const offsetY = (nextCanvas.height - height) / 2;
+      for (let row = 0; row < matrix.length; row += 1) {
+        for (let col = 0; col < matrix[row].length; col += 1) {
+          if (matrix[row][col]) {
+            nextCtx.fillStyle = shapes[type].color;
+            nextCtx.fillRect(offsetX + col * size + 1, offsetY + row * size + 1, size - 2, size - 2);
+          }
+        }
+      }
+    }
+
+    function drawOverlay(title, detail) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f0fbff";
+      ctx.font = "bold 28px 'Courier New', monospace";
+      ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 12);
+      ctx.fillStyle = "#59e1ff";
+      ctx.font = "14px 'Courier New', monospace";
+      ctx.fillText(detail, canvas.width / 2, canvas.height / 2 + 22);
+      ctx.textAlign = "left";
+    }
+
+    function draw() {
+      ctx.fillStyle = "#03050a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "#152834";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= COLS; x += 1) {
+        ctx.beginPath();
+        ctx.moveTo(x * CELL + 0.5, 0);
+        ctx.lineTo(x * CELL + 0.5, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= ROWS; y += 1) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * CELL + 0.5);
+        ctx.lineTo(canvas.width, y * CELL + 0.5);
+        ctx.stroke();
+      }
+
+      board.forEach((row, y) => row.forEach((color, x) => {
+        if (color) drawBlock(ctx, x, y, CELL, color);
+      }));
+
+      smokeParticles.forEach((particle) => {
+        ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife) * 0.7;
+        ctx.fillStyle = particle.color;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      if (currentPiece) {
+        let ghostY = currentPiece.y;
+        while (canPlace(currentPiece, currentPiece.x, ghostY + 1)) ghostY += 1;
+        drawPiece(currentPiece, ghostY, 0.24);
+        drawPiece(currentPiece);
+      }
+
+      drawNextPiece();
+      if (state === "ready") drawOverlay("BLOCK DROP", previewMode ? "PLAY" : "ボタンを押してスタート");
+      else if (state === "paused") drawOverlay("PAUSE", "停止ボタンで再開");
+      else if (state === "over") drawOverlay("GAME OVER", "もう一度ボタンで再挑戦");
+    }
+
+    function loop(time) {
+      const dt = Math.min((time - lastTime) / 1000, 0.05);
+      lastTime = time;
+      update(dt);
+      draw();
+      animationId = requestAnimationFrame(loop);
+    }
+
+    const keyActions = {
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      ArrowDown: "down",
+      ArrowUp: "rotate",
+      x: "rotate",
+      X: "rotate",
+      z: "reverse",
+      Z: "reverse",
+      " ": "drop",
+      p: "pause",
+      P: "pause"
+    };
+
+    window.addEventListener("keydown", (event) => {
+      const action = keyActions[event.key];
+      if (!action) return;
+      event.preventDefault();
+      activateAudio();
+      beginAction(action, event.repeat);
+    });
+
+    window.addEventListener("keyup", (event) => {
+      const action = keyActions[event.key];
+      if (action) endAction(action);
+    });
+
+    document.querySelectorAll(".touch-controls button").forEach((button) => {
+      const action = button.dataset.action;
+      const release = () => endAction(action);
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        activateAudio();
+        beginAction(action);
+      });
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    });
+
+    window.addEventListener("blur", () => {
+      heldActions.clear();
+      downBlockedUntilRelease = false;
+    });
+    startButton.addEventListener("click", () => {
+      activateAudio();
+      if (state === "paused") startGame();
+      else resetGame();
+    });
+
+    board = emptyBoard();
+    bag = [];
+    queue = [];
+    score = 0;
+    lines = 0;
+    level = 1;
+    dropTimer = 0;
+    groundedTimer = null;
+    horizontalTimer = 0;
+    heldActions.clear();
+    downBlockedUntilRelease = false;
+    state = "ready";
+    spawnPiece();
+    updateHud();
+    if (previewMode) {
+      board = emptyBoard();
+      board[19] = [shapes.I.color, shapes.I.color, shapes.I.color, null, null, null, null, null, null, null];
+      board[18] = [null, null, null, null, shapes.T.color, null, null, null, null, null];
+      currentPiece = {
+        type: "T",
+        color: shapes.T.color,
+        matrix: shapes.T.matrix,
+        x: 3,
+        y: 7
+      };
+      draw();
+    } else {
+      lastTime = performance.now();
+      animationId = requestAnimationFrame(loop);
+    }
+  </script>
+</body>
+</html>
