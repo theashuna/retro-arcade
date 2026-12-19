@@ -80,6 +80,31 @@
       font-size: 14px;
     }
 
+    .touch-controls {
+      display: none;
+      width: 100%;
+      justify-content: center;
+      gap: 12px;
+      order: -1;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .touch-controls button {
+      min-width: 68px;
+      min-height: 60px;
+      font-size: 20px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .touch-controls button[data-key=" "] {
+      min-width: 116px;
+      font-size: 16px;
+    }
+
     button,
     .menu-link {
       display: inline-block;
@@ -107,6 +132,21 @@
         gap: 8px;
       }
     }
+
+    @media (max-width: 700px), (pointer: coarse) {
+      .touch-controls {
+        display: flex;
+      }
+
+      .controls {
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .controls > span {
+        width: 100%;
+      }
+    }
   </style>
 </head>
 <body>
@@ -114,6 +154,11 @@
     <h1>スペースインベーダー</h1>
     <canvas id="game" width="720" height="540" aria-label="インベーダーゲーム"></canvas>
     <div class="controls">
+      <div class="touch-controls" role="group" aria-label="タッチ操作">
+        <button type="button" data-key="ArrowLeft" aria-label="左へ移動">◀</button>
+        <button type="button" data-key=" " aria-label="発射">発射</button>
+        <button type="button" data-key="ArrowRight" aria-label="右へ移動">▶</button>
+      </div>
       <span>← → / A D: 移動　スペース: 発射</span>
       <a class="menu-link" href="index.html">メニューに戻る</a>
       <button id="restart" type="button">リスタート</button>
@@ -467,6 +512,22 @@
     window.addEventListener("keyup", (event) => {
       keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
     });
+
+    document.querySelectorAll(".touch-controls button").forEach((button) => {
+      const key = button.dataset.key;
+      const release = () => keys.delete(key);
+
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        keys.add(key);
+      });
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    });
+
+    window.addEventListener("blur", () => keys.clear());
 
     restartButton.addEventListener("click", () => {
       cancelAnimationFrame(animationId);
