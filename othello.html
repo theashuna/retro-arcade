@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>通信オセロ</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Yu Gothic", "Meiryo", sans-serif;
+      background: #07120f;
+      color: #eef5eb;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 28px 16px;
+      background:
+        radial-gradient(ellipse at 50% 0, rgba(22, 107, 67, 0.23), transparent 55%),
+        #07120f;
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+
+    .app {
+      width: min(100%, 760px);
+      margin: 0 auto;
+    }
+
+    .back {
+      color: #9ab8a4;
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    .back:hover { color: #fff; }
+
+    header {
+      margin: 22px 0 20px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      margin: 0 0 6px;
+      color: #84d8a4;
+      font-size: 11px;
+      letter-spacing: .24em;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 7vw, 48px);
+      letter-spacing: .12em;
+    }
+
+    .subtitle {
+      margin: 8px 0 0;
+      color: #a9beb0;
+      font-size: 14px;
+    }
+
+    .panel {
+      border: 1px solid #263d32;
+      border-radius: 16px;
+      background: rgba(13, 27, 21, .94);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .28);
+    }
+
+    .lobby {
+      width: min(100%, 470px);
+      margin: 0 auto;
+      padding: 22px;
+    }
+
+    .lobby h2 {
+      margin: 0 0 6px;
+      font-size: 17px;
+    }
+
+    .lobby p {
+      margin: 0;
+      color: #a9beb0;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .primary, .secondary {
+      min-height: 46px;
+      padding: 0 16px;
+      border: 1px solid #55c981;
+      border-radius: 10px;
+      background: #167747;
+      color: white;
+      font-weight: 700;
+      transition: background .15s, transform .15s;
+    }
+
+    .primary:hover { background: #1d9459; }
+    button:active { transform: translateY(1px); }
+    .primary:disabled, .secondary:disabled { cursor: not-allowed; opacity: .45; }
+
+    .create-button { width: 100%; margin-top: 16px; }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0;
+      color: #769180;
+      font-size: 12px;
+    }
+
+    .divider::before, .divider::after {
+      height: 1px;
+      flex: 1;
+      background: #293d32;
+      content: "";
+    }
+
+    .join-row { display: flex; gap: 9px; }
+
+    .room-input {
+      width: 100%;
+      min-width: 0;
+      padding: 0 12px;
+      border: 1px solid #395344;
+      border-radius: 10px;
+      background: #09150f;
+      color: white;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .room-input::placeholder { color: #5f7868; font-size: 14px; letter-spacing: 0; }
+    .secondary { border-color: #476352; background: #1b2b21; }
+    .secondary:hover { background: #263d2e; }
+
+    .hint {
+      margin-top: 16px !important;
+      font-size: 11px !important;
+    }
+
+    .error {
+      min-height: 20px;
+      margin-top: 12px !important;
+      color: #ff9a8b !important;
+    }
+
+    .game { display: none; }
+
+    .game-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .room-badge {
+      padding: 7px 11px;
+      border: 1px solid #365744;
+      border-radius: 8px;
+      background: #10251a;
+      color: #a8e9ba;
+      font-size: 12px;
+    }
+
+    .room-badge strong { color: white; letter-spacing: .12em; }
+
+    .share-button {
+      padding: 8px 11px;
+      border: 1px solid #365744;
+      border-radius: 8px;
+      background: #102018;
+      color: #d7e8da;
+      font-size: 12px;
+    }
+
+    .share-button:hover { background: #193322; }
+
+    .status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 54px;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border: 1px solid #263d32;
+      border-radius: 12px;
+      background: #0c1a13;
+      color: #d9e8dc;
+      text-align: center;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #65d88d;
+      box-shadow: 0 0 12px #65d88d88;
+    }
+
+    .status.waiting .status-dot { background: #e9bd57; box-shadow: 0 0 12px #e9bd5788; }
+    .status-text { font-size: 14px; }
+
+    .scorebar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 0 0 12px;
+    }
+
+    .score {
+      min-width: 110px;
+      padding: 9px 13px;
+      border: 1px solid #30483a;
+      border-radius: 10px;
+      background: #0e1b14;
+      color: #d7e8db;
+      font-size: 12px;
+      text-align: center;
+      opacity: .58;
+    }
+
+    .score.active {
+      border-color: #55c981;
+      box-shadow: 0 0 0 1px #55c98133;
+      opacity: 1;
+    }
+
+    .stone {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      margin-right: 5px;
+      border: 1px solid #82918a;
+      border-radius: 50%;
+      vertical-align: -2px;
+    }
+
+    .stone.black { background: #111713; }
+    .stone.white { background: #f0eee2; }
+
+    .board-frame {
+      width: min(100%, 600px);
+      margin: 0 auto;
+      padding: clamp(8px, 2.1vw, 14px);
+      border: 1px solid #56795f;
+      border-radius: 16px;
+      background: linear-gradient(140deg, #1d7442, #115531 72%, #0c4629);
+      box-shadow: 0 15px 40px #0007, inset 0 1px #ffffff18;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      overflow: hidden;
+      border: 1px solid #0a3b22;
+      border-radius: 5px;
+      background: #116239;
+    }
+
+    .cell {
+      position: relative;
+      display: grid;
+      aspect-ratio: 1;
+      min-width: 0;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-right: 1px solid #ffffff3b;
+      border-bottom: 1px solid #ffffff3b;
+      background: transparent;
+    }
+
+    .cell:nth-child(8n) { border-right: 0; }
+    .cell:nth-last-child(-n + 8) { border-bottom: 0; }
+    .cell:focus-visible { z-index: 1; outline: 3px solid #f3d16b; outline-offset: -3px; }
+    .cell:not(:disabled):hover { background: #ffffff19; }
+
+    .disc {
+      width: 78%;
+      height: 78%;
+      border-radius: 50%;
+      box-shadow: 0 3px 5px #0005, inset 0 1px 2px #ffffff35;
+      pointer-events: none;
+    }
+
+    .disc.black {
+      border: 1px solid #3c4940;
+      background: radial-gradient(circle at 34% 27%, #444c46, #161c18 60%, #090d0b);
+    }
+
+    .disc.white {
+      border: 1px solid #b9b8ad;
+      background: radial-gradient(circle at 34% 27%, #fffef4, #e5e3d6 66%, #bdbeb5);
+    }
+
+    .legal-dot {
+      width: 20%;
+      height: 20%;
+      border-radius: 50%;
+      background: #c9ef9c;
+      box-shadow: 0 0 8px #d9ffae9c;
+      pointer-events: none;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: center;
+      margin-top: 14px;
+    }
+
+    .rules {
+      margin: 18px 0 0;
+      color: #8fa594;
+      font-size: 12px;
+      line-height: 1.7;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 18px 10px; }
+      .score { min-width: 96px; padding: 8px; }
+      .status-text { font-size: 12px; }
+      .room-badge, .share-button { font-size: 11px; }
+      .board-frame { border-radius: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <a class="back" href="index.html">← ゲーム一覧へ</a>
+    <header>
+      <p class="eyebrow">ONLINE MATCH</p>
+      <h1>オセロ</h1>
+      <p class="subtitle">ルームコードを共有して、友だちと対戦しよう。</p>
+    </header>
+
+    <section class="panel lobby" id="lobby">
+      <h2>対戦ルーム</h2>
+      <p>新しいルームを作るか、友だちから届いたコードを入力してください。</p>
+      <button class="primary create-button" id="create-button" type="button">ルームを作る（あなたは黒）</button>
+      <div class="divider">または</div>
+      <form class="join-row" id="join-form">
+        <input class="room-input" id="room-input" maxlength="5" autocomplete="off" placeholder="ルームコード" aria-label="ルームコード">
+        <button class="secondary" type="submit">参加する</button>
+      </form>
+      <p class="hint">黒が先手です。ルームを作った人は黒、参加した人は白になります。</p>
+      <p class="error" id="lobby-error" role="alert"></p>
+    </section>
+
+    <section class="game" id="game">
+      <div class="game-top">
+        <div class="room-badge">ROOM <strong id="room-code"></strong> ・ あなたは<strong id="my-color"></strong></div>
+        <button class="share-button" id="share-button" type="button">招待リンクをコピー</button>
+      </div>
+      <div class="status waiting" id="status" role="status" aria-live="polite">
+        <span class="status-dot"></span>
+        <span class="status-text" id="status-text">サーバーに接続しています…</span>
+      </div>
+      <div class="scorebar" aria-label="現在の石の数">
+        <div class="score" id="black-score"><span class="stone black"></span>黒 <strong>2</strong></div>
+        <div class="score" id="white-score"><span class="stone white"></span>白 <strong>2</strong></div>
+      </div>
+      <div class="board-frame">
+        <div class="board" id="board" role="grid" aria-label="オセロ盤"></div>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="restart-button" type="button" hidden>もう一度対局</button>
+      </div>
+      <p class="rules">自分の石で相手の石を挟めるマスに置けます。置けるマスがなければ自動でパス、盤面が埋まるか両者が置けなくなると終了です。</p>
+      <p class="error" id="game-error" role="alert"></p>
+    </section>
+  </main>
+
+  <script>
+    const lobby = document.getElementById("lobby");
+    const game = document.getElementById("game");
+    const boardElement = document.getElementById("board");
+    const statusElement = document.getElementById("status");
+    const statusText = document.getElementById("status-text");
+    const lobbyError = document.getElementById("lobby-error");
+    const gameError = document.getElementById("game-error");
+    const roomInput = document.getElementById("room-input");
+    const createButton = document.getElementById("create-button");
+    const joinForm = document.getElementById("join-form");
+    const restartButton = document.getElementById("restart-button");
+    const shareButton = document.getElementById("share-button");
+    let session = null;
+    let lastMessage = "";
+    let lastBoardKey = null;
+    let polling = false;
+
+    async function api(path, body) {
+      let response;
+      try {
+        response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+      } catch (error) {
+        if (error instanceof TypeError) {
+          throw new Error("通信サーバーに接続できません。`python server.py` でサーバーを起動してから、ページを再読み込みしてください。");
+        }
+        throw error;
+      }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "通信に失敗しました。");
+      return result;
+    }
+
+    function showLobbyError(message) {
+      lobbyError.textContent = message;
+    }
+
+    function enterGame(data) {
+      session = data;
+      lobby.style.display = "none";
+      game.style.display = "block";
+      document.getElementById("room-code").textContent = data.room;
+      document.getElementById("my-color").textContent = data.color === "B" ? "黒" : "白";
+      gameError.textContent = "";
+      renderBoard(null);
+      window.history.replaceState(null, "", "?room=" + encodeURIComponent(data.room));
+      poll();
+    }
+
+    function renderBoard(state) {
+      const board = state ? state.board : Array.from({ length: 8 }, () => Array(8).fill(null));
+      if (!state) {
+        board[3][3] = board[4][4] = "W";
+        board[3][4] = board[4][3] = "B";
+      }
+      const stateLegalMoves = state ? state.legalMoves : [];
+      const boardKey = JSON.stringify([board, stateLegalMoves]);
+      if (boardKey === lastBoardKey) return;
+      lastBoardKey = boardKey;
+      const legalMoves = new Set(stateLegalMoves.map(([row, column]) => row + "," + column));
+      const fragment = document.createDocumentFragment();
+      board.forEach((row, rowIndex) => row.forEach((cell, columnIndex) => {
+        const button = document.createElement("button");
+        button.className = "cell";
+        button.type = "button";
+        button.setAttribute("role", "gridcell");
+        button.setAttribute("aria-label", `${rowIndex + 1}行${columnIndex + 1}列${cell ? (cell === "B" ? "、黒" : "、白") : (legalMoves.has(rowIndex + "," + columnIndex) ? "、置けます" : "、空き")}`);
+        const legal = legalMoves.has(rowIndex + "," + columnIndex);
+        button.disabled = !state || !legal;
+        if (cell) {
+          const disc = document.createElement("span");
+          disc.className = "disc " + (cell === "B" ? "black" : "white");
+          button.appendChild(disc);
+        } else if (legal) {
+          const dot = document.createElement("span");
+          dot.className = "legal-dot";
+          button.appendChild(dot);
+        }
+        button.addEventListener("click", () => makeMove(rowIndex, columnIndex));
+        fragment.appendChild(button);
+      }));
+      boardElement.replaceChildren(fragment);
+    }
+
+    function renderState(state) {
+      renderBoard(state);
+      const blackScore = document.querySelector("#black-score strong");
+      const whiteScore = document.querySelector("#white-score strong");
+      blackScore.textContent = state.scores.B;
+      whiteScore.textContent = state.scores.W;
+      document.getElementById("black-score").classList.toggle("active", !state.waiting && state.turn === "B" && !state.gameOver);
+      document.getElementById("white-score").classList.toggle("active", !state.waiting && state.turn === "W" && !state.gameOver);
+      statusElement.classList.toggle("waiting", state.waiting);
+      if (state.waiting) {
+        statusText.textContent = "対戦相手の参加を待っています。ルームコードを共有してください。";
+      } else if (state.gameOver) {
+        statusText.textContent = state.winner === "draw" ? "引き分けです！" : `${state.winner === "B" ? "黒" : "白"}の勝ち！`;
+      } else if (state.turn === session.color) {
+        statusText.textContent = state.message.includes("パス") ? state.message : "あなたの手番です。置く場所を選んでください。";
+      } else {
+        statusText.textContent = state.message.includes("パス") ? state.message : "相手の手番です。";
+      }
+      restartButton.hidden = !state.gameOver;
+      if (state.message && state.message !== lastMessage && state.message.includes("パス")) {
+        lastMessage = state.message;
+      }
+    }
+
+    async function makeMove(row, column) {
+      gameError.textContent = "";
+      try {
+        const state = await api("/api/move", { ...session, row, column });
+        renderState(state);
+      } catch (error) {
+        gameError.textContent = error.message;
+      }
+    }
+
+    async function poll() {
+      if (!session || polling) return;
+      polling = true;
+      try {
+        const state = await api("/api/state", session);
+        renderState(state);
+      } catch (error) {
+        gameError.textContent = error.message;
+      } finally {
+        polling = false;
+        if (session) window.setTimeout(poll, 900);
+      }
+    }
+
+    createButton.addEventListener("click", async () => {
+      createButton.disabled = true;
+      showLobbyError("");
+      try {
+        enterGame(await api("/api/create", {}));
+      } catch (error) {
+        showLobbyError(error.message);
+        createButton.disabled = false;
+      }
+    });
+
+    joinForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const room = roomInput.value.trim().toUpperCase();
+      if (!room) {
+        showLobbyError("ルームコードを入力してください。");
+        return;
+      }
+      showLobbyError("");
+      try {
+        enterGame(await api("/api/join", { room }));
+      } catch (error) {
+        showLobbyError(error.message);
+      }
+    });
+
+    restartButton.addEventListener("click", async () => {
+      restartButton.disabled = true;
+      gameError.textContent = "";
+      try {
+        renderState(await api("/api/restart", session));
+      } catch (error) {
+        gameError.textContent = error.message;
+      } finally {
+        restartButton.disabled = false;
+      }
+    });
+
+    shareButton.addEventListener("click", async () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", session.room);
+      try {
+        await navigator.clipboard.writeText(url.href);
+        shareButton.textContent = "招待リンクをコピーしました";
+      } catch {
+        shareButton.textContent = "ルームコードを共有: " + session.room;
+      }
+      window.setTimeout(() => { shareButton.textContent = "招待リンクをコピー"; }, 2500);
+    });
+
+    const roomFromUrl = new URLSearchParams(window.location.search).get("room");
+    if (roomFromUrl) {
+      roomInput.value = roomFromUrl.toUpperCase();
+      api("/api/join", { room: roomFromUrl }).then(enterGame).catch(showLobbyError);
+    }
+  </script>
+</body>
+</html>
