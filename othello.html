@@ -416,6 +416,10 @@
         }
         throw error;
       }
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        throw new Error("通信APIではなくHTMLが返されました。`http://localhost:8000/othello.html` を開いてください。");
+      }
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "通信に失敗しました。");
       return result;

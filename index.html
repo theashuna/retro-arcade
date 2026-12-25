@@ -79,6 +79,29 @@
       color: #84d8a4;
     }
 
+    .game-card.chat {
+      color: #b4a1ff;
+    }
+
+    .game-card.shogi {
+      color: #e8c879;
+    }
+
+    .game-preview-content {
+      height: 100%;
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 8px;
+      background: radial-gradient(circle at center, #342c61, #11101c 75%);
+      color: #ded8ff;
+      font-size: 12px;
+    }
+
+    .game-preview-icon {
+      font-size: 36px;
+    }
+
     .game-card:hover,
     .game-card:focus-visible {
       background: #171a20;
@@ -216,6 +239,30 @@
         <h2>通信オセロ</h2>
         <p class="game-description">ルームコードを共有して、友だちとオンライン対戦しよう。</p>
         <span class="start-label">▶ スタート</span>
+      </a>
+      <a class="game-card chat" href="chat.html">
+        <span class="game-preview" aria-hidden="true">
+          <span class="game-preview-content">
+            <span class="game-preview-icon">💬</span>
+            <span>みんなで話そう</span>
+          </span>
+        </span>
+        <span class="game-number">APP 01</span>
+        <h2>みんなのチャット</h2>
+        <p class="game-description">公開ルームでメッセージをリアルタイムにやり取りしよう。</p>
+        <span class="start-label">▶ 開く</span>
+      </a>
+      <a class="game-card shogi" href="shogi.html">
+        <span class="game-preview" aria-hidden="true">
+          <span class="game-preview-content">
+            <span class="game-preview-icon">将</span>
+            <span>オンライン対局</span>
+          </span>
+        </span>
+        <span class="game-number">GAME 06</span>
+        <h2>オンライン将棋</h2>
+        <p class="game-description">招待コードを共有して、友だちと将棋を指そう。</p>
+        <span class="start-label">▶ 対局する</span>
       </a>
     </nav>
   </main>

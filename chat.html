@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>みんなのチャット</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Yu Gothic", "Meiryo", sans-serif;
+      background: #0b1020;
+      color: #eef2ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 22px 14px;
+      background:
+        radial-gradient(ellipse at 50% 0, #35417a44, transparent 56%),
+        #0b1020;
+    }
+
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    .app {
+      display: flex;
+      width: min(100%, 760px);
+      height: min(820px, calc(100dvh - 44px));
+      min-height: 460px;
+      flex-direction: column;
+      margin: 0 auto;
+      overflow: hidden;
+      border: 1px solid #303953;
+      border-radius: 20px;
+      background: #111827;
+      box-shadow: 0 24px 80px #0006;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 22px;
+      border-bottom: 1px solid #283349;
+      background: #151d2d;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .avatar {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid #6c64ce;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #5b52bd, #423c8e);
+      color: white;
+      font-size: 22px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(17px, 4vw, 21px);
+    }
+
+    .subtitle {
+      margin: 3px 0 0;
+      color: #9eabc3;
+      font-size: 12px;
+    }
+
+    .online {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex: 0 0 auto;
+      color: #b7c5d7;
+      font-size: 12px;
+    }
+
+    .online-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 10px #4ade8088;
+    }
+
+    .online.offline .online-dot { background: #fb7185; box-shadow: 0 0 10px #fb718588; }
+    .online.offline { color: #fecdd3; }
+
+    .notice {
+      margin: 14px 18px 0;
+      padding: 10px 12px;
+      border: 1px solid #554c2f;
+      border-radius: 10px;
+      background: #282317;
+      color: #e7d6a5;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .messages {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 14px;
+      overflow: auto;
+      padding: 18px;
+      overscroll-behavior: contain;
+    }
+
+    .empty {
+      margin: auto;
+      color: #8793aa;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .message {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .message-avatar {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid #394663;
+      border-radius: 12px;
+      background: #202b41;
+      color: #c7d2fe;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .message-main { min-width: 0; }
+
+    .message-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+      margin: 0 0 4px;
+    }
+
+    .message-name {
+      overflow: hidden;
+      color: #dce5f7;
+      font-size: 13px;
+      font-weight: 700;
+      text-overflow: ellipsis;
+    }
+
+    .message-time {
+      flex: 0 0 auto;
+      color: #8290a8;
+      font-size: 10px;
+    }
+
+    .message-text {
+      margin: 0;
+      color: #c4cede;
+      font-size: 14px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .composer {
+      display: grid;
+      gap: 10px;
+      padding: 14px 18px 18px;
+      border-top: 1px solid #283349;
+      background: #151d2d;
+    }
+
+    .composer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .name-input {
+      width: min(100%, 230px);
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid #394663;
+      border-radius: 9px;
+      outline: none;
+      background: #101725;
+      color: #eef2ff;
+      font-size: 13px;
+    }
+
+    .name-input:focus, .message-input:focus { border-color: #8b83f6; }
+
+    .counter {
+      color: #8793aa;
+      font-size: 11px;
+    }
+
+    .composer-bottom {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .message-input {
+      width: 100%;
+      min-height: 48px;
+      max-height: 130px;
+      resize: vertical;
+      padding: 12px;
+      border: 1px solid #394663;
+      border-radius: 11px;
+      outline: none;
+      background: #101725;
+      color: #eef2ff;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .message-input::placeholder, .name-input::placeholder { color: #75819a; }
+
+    .send-button {
+      min-height: 48px;
+      flex: 0 0 auto;
+      padding: 0 17px;
+      border: 1px solid #8b83f6;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #7068dd, #5750bc);
+      color: white;
+      font-weight: 700;
+      transition: filter .15s, opacity .15s;
+    }
+
+    .send-button:hover { filter: brightness(1.12); }
+    .send-button:disabled { cursor: not-allowed; opacity: .5; }
+
+    .error {
+      min-height: 17px;
+      margin: 0;
+      color: #fda4af;
+      font-size: 12px;
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 0; }
+      .app {
+        width: 100%;
+        height: 100dvh;
+        min-height: 0;
+        border: 0;
+        border-radius: 0;
+      }
+      header { padding: 14px; }
+      .notice { margin: 10px 12px 0; }
+      .messages { padding: 14px 12px; }
+      .composer { padding: 12px; }
+      .send-button { padding: 0 13px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="title-row">
+        <div class="avatar" aria-hidden="true">💬</div>
+        <div>
+          <h1>みんなのチャット</h1>
+          <p class="subtitle">公開ルーム ・ 誰でも参加できます</p>
+        </div>
+      </div>
+      <div class="online" id="connection-status" role="status">
+        <span class="online-dot"></span>
+        <span id="connection-label">接続中</span>
+      </div>
+    </header>
+
+    <p class="notice">公開ルームです。入力した名前とメッセージは参加者全員に表示されます。個人情報や秘密は送らないでください。履歴は最大100件で、サーバー再起動時に消去されます。</p>
+
+    <section class="messages" id="messages" role="log" aria-label="チャットメッセージ" aria-live="polite">
+      <p class="empty" id="empty-state">最初のメッセージを送ってみましょう。</p>
+    </section>
+
+    <form class="composer" id="composer">
+      <div class="composer-top">
+        <input class="name-input" id="name-input" maxlength="24" autocomplete="nickname" placeholder="表示名" aria-label="表示名" required>
+        <span class="counter" id="counter">0 / 500</span>
+      </div>
+      <div class="composer-bottom">
+        <textarea class="message-input" id="message-input" maxlength="500" rows="1" placeholder="メッセージを入力…" aria-label="メッセージ" required></textarea>
+        <button class="send-button" id="send-button" type="submit">送信</button>
+      </div>
+      <p class="error" id="error" role="alert"></p>
+    </form>
+  </main>
+
+  <script>
+    const messagesElement = document.getElementById("messages");
+    const emptyState = document.getElementById("empty-state");
+    const nameInput = document.getElementById("name-input");
+    const messageInput = document.getElementById("message-input");
+    const sendButton = document.getElementById("send-button");
+    const errorElement = document.getElementById("error");
+    const connectionStatus = document.getElementById("connection-status");
+    const connectionLabel = document.getElementById("connection-label");
+    const counter = document.getElementById("counter");
+    let lastId = 0;
+    let polling = false;
+
+    async function readJson(response) {
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        throw new Error("チャットAPIではなくHTMLが返されました。サーバーのURLを確認してください。");
+      }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "通信に失敗しました。");
+      return result;
+    }
+
+    function appendMessage(message) {
+      emptyState.hidden = true;
+      const article = document.createElement("article");
+      article.className = "message";
+
+      const avatar = document.createElement("span");
+      avatar.className = "message-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = Array.from(message.name)[0] || "?";
+
+      const main = document.createElement("div");
+      main.className = "message-main";
+      const meta = document.createElement("p");
+      meta.className = "message-meta";
+      const name = document.createElement("span");
+      name.className = "message-name";
+      name.textContent = message.name;
+      const time = document.createElement("time");
+      time.className = "message-time";
+      const date = new Date(message.createdAt * 1000);
+      time.dateTime = date.toISOString();
+      time.textContent = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      meta.append(name, time);
+
+      const text = document.createElement("p");
+      text.className = "message-text";
+      text.textContent = message.text;
+      main.append(meta, text);
+      article.append(avatar, main);
+      messagesElement.append(article);
+      lastId = Math.max(lastId, message.id);
+    }
+
+    async function refreshMessages() {
+      if (polling) return;
+      polling = true;
+      try {
+        const response = await fetch("/api/chat/messages?after=" + lastId, { cache: "no-store" });
+        const result = await readJson(response);
+        result.messages.forEach(appendMessage);
+        connectionStatus.classList.remove("offline");
+        connectionLabel.textContent = "接続中";
+        errorElement.textContent = "";
+      } catch (error) {
+        connectionStatus.classList.add("offline");
+        connectionLabel.textContent = "再接続中";
+        errorElement.textContent = error.message;
+      } finally {
+        polling = false;
+        window.setTimeout(refreshMessages, 1800);
+      }
+    }
+
+    messageInput.addEventListener("input", () => {
+      counter.textContent = `${messageInput.value.length} / 500`;
+    });
+
+    document.getElementById("composer").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      const message = messageInput.value.trim();
+      if (!name || !message) {
+        errorElement.textContent = "表示名とメッセージを入力してください。";
+        return;
+      }
+
+      sendButton.disabled = true;
+      errorElement.textContent = "";
+      try {
+        const response = await fetch("/api/chat/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, message })
+        });
+        const result = await readJson(response);
+        if (result.message.id > lastId) appendMessage(result.message);
+        messageInput.value = "";
+        counter.textContent = "0 / 500";
+        messagesElement.scrollTop = messagesElement.scrollHeight;
+        messageInput.focus();
+      } catch (error) {
+        errorElement.textContent = error.message;
+      } finally {
+        sendButton.disabled = false;
+      }
+    });
+
+    refreshMessages();
+  </script>
+</body>
+</html>

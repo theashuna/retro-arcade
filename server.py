@@ -1,15 +1,25 @@
 import json
 import mimetypes
+import os
 import secrets
 import socket
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import shogi_game
 
 
 ROOT = Path(__file__).resolve().parent
+CHAT_MAX_MESSAGES = 100
+CHAT_MAX_NAME_LENGTH = 24
+CHAT_MAX_MESSAGE_LENGTH = 500
+CHAT_MESSAGES = deque(maxlen=CHAT_MAX_MESSAGES)
+CHAT_NEXT_ID = 1
+CHAT_LOCK = threading.Lock()
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOMS = {}
 ROOMS_LOCK = threading.Lock()
@@ -117,7 +127,7 @@ def public_state(code, room, color):
 
 
 class GameHandler(BaseHTTPRequestHandler):
-    server_version = "Othello/1.0"
+    server_version = "ArcadeServer/1.0"
 
     def send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -143,6 +153,21 @@ class GameHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if parsed.path == "/api/chat/messages":
+            query = parse_qs(parsed.query)
+            after_value = query.get("after", ["0"])[0]
+            try:
+                after = int(after_value)
+                if after < 0:
+                    raise ValueError
+            except ValueError:
+                self.send_json(400, {"error": "メッセージ番号が不正です。"})
+                return
+            with CHAT_LOCK:
+                messages = [message for message in CHAT_MESSAGES if message["id"] > after]
+            self.send_json(200, {"messages": messages})
+            return
+
         if parsed.path.startswith("/api/"):
             self.send_json(404, {"error": "APIが見つかりません。"})
             return
@@ -172,6 +197,60 @@ class GameHandler(BaseHTTPRequestHandler):
         try:
             data = self.read_json()
             path = urlsplit(self.path).path
+            if path == "/api/chat/send":
+                name = data.get("name")
+                message = data.get("message")
+                if not isinstance(name, str) or not isinstance(message, str):
+                    self.send_json(400, {"error": "名前とメッセージを入力してください。"})
+                    return
+
+                name = " ".join(name.split())
+                message = message.replace("\r\n", "\n").replace("\r", "\n")
+                message = "".join(
+                    character for character in message
+                    if character in "\n\t" or character.isprintable()
+                ).strip()
+                if not name or len(name) > CHAT_MAX_NAME_LENGTH:
+                    self.send_json(400, {"error": f"名前は1〜{CHAT_MAX_NAME_LENGTH}文字で入力してください。"})
+                    return
+                if not message or len(message) > CHAT_MAX_MESSAGE_LENGTH:
+                    self.send_json(400, {"error": f"メッセージは1〜{CHAT_MAX_MESSAGE_LENGTH}文字で入力してください。"})
+                    return
+
+                global CHAT_NEXT_ID
+                with CHAT_LOCK:
+                    saved_message = {
+                        "id": CHAT_NEXT_ID,
+                        "name": name,
+                        "text": message,
+                        "createdAt": time.time(),
+                    }
+                    CHAT_NEXT_ID += 1
+                    CHAT_MESSAGES.append(saved_message)
+                self.send_json(201, {"message": saved_message})
+                return
+
+            if path.startswith("/api/shogi/"):
+                actions = {
+                    "/api/shogi/create": (shogi_game.create_game, 201),
+                    "/api/shogi/join": (shogi_game.join_game, 200),
+                    "/api/shogi/state": (shogi_game.get_state, 200),
+                    "/api/shogi/move": (shogi_game.play_move, 200),
+                    "/api/shogi/resign": (shogi_game.resign, 200),
+                    "/api/shogi/rematch": (shogi_game.rematch, 200),
+                }
+                action = actions.get(path)
+                if action is None:
+                    self.send_json(404, {"error": "APIが見つかりません。"})
+                    return
+                try:
+                    result = action[0]() if path == "/api/shogi/create" else action[0](data)
+                except shogi_game.ShogiGameError as error:
+                    self.send_json(error.status, {"error": str(error)})
+                    return
+                self.send_json(action[1], result)
+                return
+
             with ROOMS_LOCK:
                 now = time.time()
                 for code, room in list(ROOMS.items()):
@@ -288,16 +367,21 @@ def local_ipv4_addresses():
 
 if __name__ == "__main__":
     host = "0.0.0.0"
-    port = 8000
+    port = int(os.environ.get("PORT", "8000"))
     with OthelloServer((host, port), GameHandler) as server:
-        print(f"オセロサーバーを起動しました: http://localhost:{port}/", flush=True)
-        addresses = local_ipv4_addresses()
-        if addresses:
-            print("同じWi-Fiの対戦相手には、次のURLを共有してください:", flush=True)
-            for address in addresses:
-                print(f"  http://{address}:{port}/othello.html", flush=True)
+        if os.environ.get("PORT"):
+            print(f"サーバーをポート {port} で起動しました。公開ホスティングのURLからアクセスしてください。", flush=True)
         else:
-            print("ローカルIPを自動取得できませんでした。`ipconfig` で確認してください。", flush=True)
+            print(f"ゲームサーバーを起動しました: http://localhost:{port}/", flush=True)
+            addresses = local_ipv4_addresses()
+            if addresses:
+                print("同じWi-Fiの対戦相手には、次のURLを共有してください:", flush=True)
+                for address in addresses:
+                    print(f"  http://{address}:{port}/othello.html", flush=True)
+                    print(f"  http://{address}:{port}/chat.html", flush=True)
+                    print(f"  http://{address}:{port}/shogi.html", flush=True)
+            else:
+                print("ローカルIPを自動取得できませんでした。`ipconfig` で確認してください。", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
